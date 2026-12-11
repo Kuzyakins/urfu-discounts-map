@@ -1,0 +1,858 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Студенческие скидки Екатеринбурга — Карта</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <script src="https://api-maps.yandex.ru/2.1/?apikey=09489d98-06c2-4534-8bd5-129abceeda95&lang=ru_RU"></script>
+  <style>
+    :root {
+      --bg: var(--tg-theme-bg-color, #ffffff);
+      --text: var(--tg-theme-text-color, #111827);
+      --hint: var(--tg-theme-hint-color, #6b7280);
+      --secondary-bg: var(--tg-theme-secondary-bg-color, #f3f4f6);
+      --accent: var(--tg-theme-button-color, #2563eb);
+      --accent-text: var(--tg-theme-button-text-color, #ffffff);
+      --shadow: 0 8px 24px rgba(15, 23, 42, 0.16);
+      --radius: 16px;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
+      background: var(--secondary-bg);
+      color: var(--text);
+    }
+
+    #map {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100dvh;
+      z-index: 1;
+    }
+
+    /* Top floating controls */
+    .top-panel {
+      position: fixed;
+      top: calc(env(safe-area-inset-top, 0px) + 10px);
+      left: 10px;
+      right: 10px;
+      z-index: 20;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      pointer-events: none;
+    }
+
+    .search-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--bg);
+      border-radius: 14px;
+      padding: 8px 12px;
+      box-shadow: var(--shadow);
+      pointer-events: auto;
+    }
+
+    .search-icon {
+      font-size: 16px;
+      flex-shrink: 0;
+      opacity: 0.7;
+    }
+
+    #search-input {
+      flex: 1;
+      min-width: 0;
+      border: none;
+      outline: none;
+      background: transparent;
+      color: var(--text);
+      font-size: 15px;
+      line-height: 1.3;
+    }
+
+    #search-input::placeholder {
+      color: var(--hint);
+    }
+
+    .clear-btn {
+      display: none;
+      align-items: center;
+      justify-content: center;
+      width: 24px;
+      height: 24px;
+      border: none;
+      border-radius: 50%;
+      background: var(--secondary-bg);
+      color: var(--hint);
+      font-size: 15px;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .clear-btn.visible {
+      display: inline-flex;
+    }
+
+    .count-pill {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--hint);
+      background: var(--secondary-bg);
+      padding: 4px 8px;
+      border-radius: 999px;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .chips-scroll {
+      display: flex;
+      gap: 6px;
+      overflow-x: auto;
+      padding: 2px 2px 4px;
+      scrollbar-width: none;
+      -ms-overflow-style: none;
+      pointer-events: auto;
+    }
+
+    .chips-scroll::-webkit-scrollbar {
+      display: none;
+    }
+
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 7px 12px;
+      border: none;
+      border-radius: 999px;
+      background: var(--bg);
+      color: var(--text);
+      font-size: 13px;
+      font-weight: 500;
+      white-space: nowrap;
+      box-shadow: 0 3px 10px rgba(15, 23, 42, 0.12);
+      cursor: pointer;
+      transition: transform 0.12s ease, background-color 0.15s ease, color 0.15s ease;
+    }
+
+    .chip:active {
+      transform: scale(0.96);
+    }
+
+    .chip.active {
+      background: var(--accent);
+      color: var(--accent-text);
+    }
+
+    .chip-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    .chip.active .chip-dot {
+      box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.85);
+    }
+
+    /* Geolocation button */
+    .locate-btn {
+      position: fixed;
+      right: 12px;
+      bottom: calc(env(safe-area-inset-bottom, 0px) + 22px);
+      z-index: 20;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 11px 15px;
+      border: none;
+      border-radius: 999px;
+      background: var(--bg);
+      color: var(--text);
+      font-size: 14px;
+      font-weight: 600;
+      box-shadow: var(--shadow);
+      cursor: pointer;
+      transition: transform 0.12s ease, opacity 0.15s ease;
+    }
+
+    .locate-btn:active {
+      transform: scale(0.96);
+    }
+
+    .locate-btn.loading {
+      opacity: 0.75;
+    }
+
+    /* Bottom sheet card */
+    .sheet-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 30;
+      background: rgba(15, 23, 42, 0.28);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease;
+    }
+
+    .sheet-backdrop.open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .bottom-sheet {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 35;
+      max-height: 76dvh;
+      display: flex;
+      flex-direction: column;
+      background: var(--bg);
+      color: var(--text);
+      border-top-left-radius: 20px;
+      border-top-right-radius: 20px;
+      box-shadow: 0 -10px 30px rgba(15, 23, 42, 0.22);
+      transform: translateY(105%);
+      transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+      padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 14px);
+    }
+
+    .bottom-sheet.open {
+      transform: translateY(0);
+    }
+
+    .sheet-handle-row {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      padding: 10px 16px 4px;
+      flex-shrink: 0;
+    }
+
+    .sheet-handle {
+      width: 40px;
+      height: 4px;
+      border-radius: 999px;
+      background: var(--hint);
+      opacity: 0.35;
+    }
+
+    .sheet-close {
+      position: absolute;
+      right: 12px;
+      top: 8px;
+      width: 30px;
+      height: 30px;
+      border: none;
+      border-radius: 50%;
+      background: var(--secondary-bg);
+      color: var(--hint);
+      font-size: 18px;
+      line-height: 1;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .sheet-body {
+      overflow-y: auto;
+      padding: 6px 16px 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .place-card {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .place-card + .place-card {
+      padding-top: 14px;
+      border-top: 1px solid rgba(148, 163, 184, 0.28);
+    }
+
+    .cat-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      align-self: flex-start;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      color: #ffffff;
+    }
+
+    .place-title {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 700;
+      line-height: 1.25;
+      color: var(--text);
+    }
+
+    .discount-box {
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: rgba(37, 99, 235, 0.1);
+      border-left: 4px solid var(--accent);
+      font-size: 14px;
+      font-weight: 600;
+      line-height: 1.38;
+      color: var(--text);
+    }
+
+    .meta-line {
+      font-size: 14px;
+      line-height: 1.35;
+      color: var(--hint);
+      display: flex;
+      align-items: flex-start;
+      gap: 6px;
+    }
+
+    .meta-line strong {
+      color: var(--text);
+      font-weight: 500;
+    }
+
+    .route-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      width: 100%;
+      padding: 12px 14px;
+      border: none;
+      border-radius: 12px;
+      background: var(--accent);
+      color: var(--accent-text);
+      font-size: 14px;
+      font-weight: 600;
+      text-decoration: none;
+      cursor: pointer;
+    }
+
+    .route-btn:active {
+      opacity: 0.9;
+    }
+
+    .cluster-header {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--hint);
+      margin-bottom: 2px;
+    }
+
+    /* Status / Toast / Error banners */
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: calc(env(safe-area-inset-bottom, 0px) + 78px);
+      transform: translateX(-50%) translateY(10px);
+      z-index: 50;
+      padding: 10px 14px;
+      border-radius: 12px;
+      background: rgba(17, 24, 39, 0.9);
+      color: #ffffff;
+      font-size: 13px;
+      max-width: calc(100vw - 32px);
+      text-align: center;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    .error-banner {
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      background: var(--bg);
+      color: var(--text);
+      text-align: center;
+    }
+
+    .error-banner.visible {
+      display: flex;
+    }
+
+    .error-box {
+      max-width: 340px;
+      background: var(--secondary-bg);
+      padding: 20px;
+      border-radius: 16px;
+      font-size: 14px;
+      line-height: 1.45;
+    }
+  </style>
+</head>
+<body>
+  <div id="map"></div>
+
+  <div class="top-panel">
+    <div class="search-row">
+      <span class="search-icon">🔍</span>
+      <input
+        id="search-input"
+        type="search"
+        placeholder="Поиск по названию или адресу..."
+        autocomplete="off"
+      />
+      <button id="clear-btn" class="clear-btn" type="button" aria-label="Очистить поиск">×</button>
+      <span id="count-pill" class="count-pill">…</span>
+    </div>
+    <div id="chips-container" class="chips-scroll"></div>
+  </div>
+
+  <button id="locate-btn" class="locate-btn" type="button">📍 Где я?</button>
+
+  <div id="sheet-backdrop" class="sheet-backdrop"></div>
+  <section id="bottom-sheet" class="bottom-sheet" aria-live="polite">
+    <div class="sheet-handle-row">
+      <div class="sheet-handle"></div>
+      <button id="sheet-close" class="sheet-close" type="button" aria-label="Закрыть">×</button>
+    </div>
+    <div id="sheet-body" class="sheet-body"></div>
+  </section>
+
+  <div id="toast" class="toast"></div>
+
+  <div id="error-banner" class="error-banner">
+    <div class="error-box" id="error-text"></div>
+  </div>
+
+  <script>window.DISCOUNTS_DATA = {"by_district":[{"id":1,"district":"Академический","category":"Еда и напитки","name":"Додо Пицца","discount":"Электронный «Студенческий билет» на кассе","address":"ул. Вильгельма де Геннина, 42","url":"https://m.vk.ru/wall-83709377_279084","coords":[{"address":"ул. Вильгельма де Геннина, 42","lat":56.790551,"lon":60.515576}]},{"id":2,"district":"Академический","category":"Магазины","name":"РОБЕК","discount":"10% на обувь и сумки (белые/жёлтые ценники) по «Профдисконту»","address":"ул. Краснолесья, 133","url":"https://profdiscount.ru/uploads/pdf/2026-08-28/ocd8tHU9CRUUnvotdkc1g4lEhvVPCveYQ7nJ32ED.pdf","coords":[{"address":"ул. Краснолесья, 133","lat":56.793397,"lon":60.51957}]},{"id":3,"district":"Академический","category":"Магазины","name":"Kari","discount":"+8% дополнительно по «Профдисконту» + карта Kari","address":"ул. Краснолесья, 133","url":"https://profdiscount.ru/uploads/pdf/2026-08-28/ocd8tHU9CRUUnvotdkc1g4lEhvVPCveYQ7nJ32ED.pdf","coords":[{"address":"ул. Краснолесья, 133","lat":56.793397,"lon":60.51957}]},{"id":4,"district":"Академический","category":"Красота, спорт и услуги","name":"Культура зрения","discount":"25% на заказ медицинских очков","address":"ул. Академика Парина, 37А; ул. Вильгельма де Геннина, 34","url":"https://culturavision.com/akcii/","coords":[{"address":"ул. Академика Парина, 37А","lat":56.783812,"lon":60.50169},{"address":"ул. Вильгельма де Геннина, 34","lat":56.792289,"lon":60.518773}]},{"id":5,"district":"Верх-Исетский","category":"Еда и напитки","name":"Simple Coffee","discount":"10% по карте ISIC","address":"ул. Металлургов, 87","url":"https://www.e1.ru/text/entertainment/2024/02/04/73180757/","coords":[{"address":"ул. Металлургов, 87","lat":56.8232,"lon":60.505336}]},{"id":6,"district":"Верх-Исетский","category":"Еда и напитки","name":"Додо Пицца","discount":"Электронный «Студенческий билет» на кассе","address":"ул. Заводская, 12","url":"https://m.vk.ru/wall-83709377_279084","coords":[{"address":"ул. Заводская, 12","lat":56.838443,"lon":60.553143}]},{"id":7,"district":"Верх-Исетский","category":"Культура и досуг","name":"Музейный клуб «Дом Агафуровых» (СОКМ)","discount":"Бесплатно в последнюю среду месяца (дневные вузы РФ), льготный билет, Пушкинская карта","address":"ул. Сакко и Ванцетти, 28","url":"https://uole-museum.ru/contacts/chasto-zadavaemye-voprosy/","coords":[{"address":"ул. Сакко и Ванцетти, 28","lat":56.838962,"lon":60.586866}]},{"id":8,"district":"Верх-Исетский","category":"Культура и досуг","name":"Музей истории плодового садоводства Среднего Урала (СОКМ)","discount":"Бесплатно в последнюю среду месяца (дневные вузы РФ), льготный билет, Пушкинская карта","address":"ул. Октябрьской Революции, 40","url":"https://uole-museum.ru/contacts/chasto-zadavaemye-voprosy/","coords":[{"address":"ул. Октябрьской Революции, 40","lat":56.842671,"lon":60.58679}]},{"id":9,"district":"Верх-Исетский","category":"Культура и досуг","name":"МЦИ «Главный проспект»","discount":"Льготный билет 300 ₽ (вместо 600 ₽) по студенческому","address":"пр. Ленина, 8","url":"https://xn--80aebkthcskjbkor0k.xn--p1ai/%D0%BA%D1%83%D0%BF%D0%B8%D1%82%D1%8C-%D0%B1%D0%B8%D0%BB%D0%B5%D1%82/","coords":[{"address":"пр. Ленина, 8","lat":56.836209,"lon":60.586349}]},{"id":10,"district":"Верх-Исетский","category":"Культура и досуг","name":"Галерея «Синара Арт»","discount":"Льготный билет 100 ₽ (вместо 200 ₽), Пушкинская карта","address":"Верх-Исетский б-р, 15/4","url":"https://2gis.ru/ekaterinburg/firm/1267165676182260","coords":[{"address":"Верх-Исетский б-р, 15/4","lat":56.837445,"lon":60.575523}]},{"id":11,"district":"Верх-Исетский","category":"Культура и досуг","name":"Ельцин Центр","discount":"Оплата выставок и экскурсий Пушкинской картой (14–22 года)","address":"ул. Бориса Ельцина, 3","url":"https://afisha.yandex.ru/yekaterinburg/art/places/eltsin-tsentr","coords":[{"address":"ул. Бориса Ельцина, 3","lat":56.844876,"lon":60.591167}]},{"id":12,"district":"Верх-Исетский","category":"Культура и досуг","name":"Свердловский театр драмы","discount":"Оплата спектаклей Пушкинской картой (14–22 года)","address":"Октябрьская пл., 2","url":"https://gu-ural.ru/2025/08/pushkinskaya-karta-dlya-studentov-gde-i-kak-provesti-vremya-v-ekaterinburge/","coords":[{"address":"Октябрьская пл., 2","lat":56.843699,"lon":60.593248}]},{"id":13,"district":"Верх-Исетский","category":"Культура и досуг","name":"КАРО 10 Радуга Парк","discount":"40% онлайн (пн–ср), 10% в кассе, 30% на КАРО.Арт (очное отделение)","address":"ул. Репина, 94","url":"https://karofilm.ru/news/340","coords":[{"address":"ул. Репина, 94","lat":56.816738,"lon":60.537381}]},{"id":14,"district":"Верх-Исетский","category":"Культура и досуг","name":"Континент Синема (Алатырь)","discount":"Оплата российского кино Пушкинской картой","address":"ул. Малышева, 5","url":"https://kontinent-cinema.ru/pushkinskaya-karta","coords":[{"address":"ул. Малышева, 5","lat":56.832691,"lon":60.582336}]},{"id":15,"district":"Верх-Исетский","category":"Культура и досуг","name":"Батутный парк RAZGON","discount":"По средам безлимит 700 ₽ (вместо 1 400 ₽) по продлённому студенческому","address":"ул. Малышева, 5","url":"https://razgon-neon.ru/","coords":[{"address":"ул. Малышева, 5","lat":56.832691,"lon":60.582336}]},{"id":16,"district":"Верх-Исетский","category":"Культура и досуг","name":"WARPOINT","discount":"По средам до 18:00 скидка 20% по студенческому","address":"ул. Репина, 94; ул. Малышева, 5","url":"https://ekb.warpoint.ru/action","coords":[{"address":"ул. Репина, 94","lat":56.816738,"lon":60.537381},{"address":"ул. Малышева, 5","lat":56.832691,"lon":60.582336}]},{"id":17,"district":"Верх-Исетский","category":"Красота, спорт и услуги","name":"DDX Fitness","discount":"66% на вступительный платёж по тарифу Infinity Plus","address":"ул. Репина, 94","url":"https://www.ddxfitness.ru/promo/dlya-studentov/","coords":[{"address":"ул. Репина, 94","lat":56.816738,"lon":60.537381}]},{"id":18,"district":"Верх-Исетский","category":"Красота, спорт и услуги","name":"Powerhouse Gym","discount":"Программа «Здоровый студент»: 3 000 ₽/мес., 9 000 ₽/год","address":"ул. Серафимы Дерябиной, 24; ул. Халтурина, 55","url":"https://profilaktica.ru/specialists/zdorovyy-student/poleznaya-informatsiya/kak-zanimatsya-sportom-po-lgotnoy-tsene/","coords":[{"address":"ул. Серафимы Дерябиной, 24","lat":56.812971,"lon":60.548038},{"address":"ул. Халтурина, 55","lat":56.853128,"lon":60.550205}]},{"id":19,"district":"Верх-Исетский","category":"Красота, спорт и услуги","name":"Бассейн Дворца молодёжи","discount":"Абонемент выходного дня (4 занятия) 1 100 ₽ (вместо 1 300 ₽)","address":"пр. Ленина, 1","url":"https://dm-centre.ru/dm-devsite/basseyn/","coords":[{"address":"пр. Ленина, 1","lat":56.840803,"lon":60.621242}]},{"id":20,"district":"Верх-Исетский","category":"Красота, спорт и услуги","name":"Типография «ЕвроПринт»","discount":"Скидка 7% по студенческому на печать, копирование, брошюровку и др.","address":"ул. Крауля, 48/1","url":"https://europrint.ru/akcii/","coords":[{"address":"ул. Крауля, 48/1","lat":56.830657,"lon":60.556807}]},{"id":21,"district":"Верх-Исетский","category":"Красота, спорт и услуги","name":"Копицентр «КопиРайт»","discount":"Скидки студентам на печать учебных материалов (уточняется на месте)","address":"ул. Крауля, 8","url":"https://yandex.ru/maps/org/kopirayt/1000952774/","coords":[{"address":"ул. Крауля, 8","lat":56.830032,"lon":60.565493}]},{"id":22,"district":"Верх-Исетский","category":"Красота, спорт и услуги","name":"Центральная автошкола","discount":"Скидка 1 000 ₽ студентам вузов по студенческому","address":"ул. Крауля","url":"https://a-ekb.ru/akcii-i-skidki.html","coords":[{"address":"ул. Крауля","lat":56.831593,"lon":60.537662}]},{"id":23,"district":"Верх-Исетский","category":"Красота, спорт и услуги","name":"Автошкола «АСпорт+»","discount":"Скидка 900 ₽ при предъявлении студенческого","address":"ул. Крауля, 9а; ул. Соболева, 19; ул. Опалихинская, 23","url":"https://asport-avto.ru/aktsii/","coords":[{"address":"ул. Крауля, 9а","lat":56.829174,"lon":60.565013},{"address":"ул. Соболева, 19","lat":56.810159,"lon":60.514426},{"address":"ул. Опалихинская, 23","lat":56.852489,"lon":60.56318}]},{"id":24,"district":"Верх-Исетский","category":"Красота, спорт и услуги","name":"Стоматология «Рузана»","discount":"Постоянная скидка 10% для студентов","address":"ул. Татищева, 47а","url":"https://www.ruzanadent.ru/stomatologija-ceny.html","coords":[{"address":"ул. Татищева, 47а","lat":56.834512,"lon":60.569511}]},{"id":25,"district":"Верх-Исетский","category":"Магазины","name":"Леонардо","discount":"До 15% на товары для творчества и канцелярию по промокоду преподавателя","address":"ул. Халтурина, 55; ул. Репина, 94","url":"https://leonardo.ru/news/1515/skidka-studentam-i-keshbek-uchitelyu/","coords":[{"address":"ул. Халтурина, 55","lat":56.853128,"lon":60.550205},{"address":"ул. Репина, 94","lat":56.816738,"lon":60.537381}]},{"id":26,"district":"Верх-Исетский","category":"Магазины","name":"Ralf Ringer","discount":"30% от текущей цены по карте «Профсоюзный дисконт»","address":"ул. Металлургов, 87; ул. Репина, 94; ул. Халтурина, 55","url":"https://profdiscount.ru/uploads/pdf/2026-08-28/ocd8tHU9CRUUnvotdkc1g4lEhvVPCveYQ7nJ32ED.pdf","coords":[{"address":"ул. Металлургов, 87","lat":56.8232,"lon":60.505336},{"address":"ул. Репина, 94","lat":56.816738,"lon":60.537381},{"address":"ул. Халтурина, 55","lat":56.853128,"lon":60.550205}]},{"id":27,"district":"Верх-Исетский","category":"Магазины","name":"РОБЕК, Kari, Покровский, Belwest, REDMOND","discount":"Скидки 3–14% по карте «Профсоюзный дисконт»","address":"ТРЦ «Мега», «Радуга Парк», «Карнавал», ул. Белореченская, 13/1","url":"https://profdiscount.ru/uploads/pdf/2026-08-28/ocd8tHU9CRUUnvotdkc1g4lEhvVPCveYQ7nJ32ED.pdf","coords":[{"address":"ТРЦ «Мега»","lat":56.8232,"lon":60.505336},{"address":"ТРЦ «Радуга Парк»","lat":56.816738,"lon":60.537381},{"address":"ТРЦ «Карнавал»","lat":56.853334,"lon":60.552181},{"address":"ул. Белореченская, 13/1","lat":56.818947,"lon":60.566769}]},{"id":28,"district":"Верх-Исетский","category":"Красота, спорт и услуги","name":"Культура зрения","discount":"25% на заказ медицинских очков","address":"ул. Московская, 4; ул. Белореченская, 9к1","url":"https://culturavision.com/akcii/","coords":[{"address":"ул. Московская, 4","lat":56.839745,"lon":60.580165},{"address":"ул. Белореченская, 9к1","lat":56.820363,"lon":60.568627}]},{"id":29,"district":"Верх-Исетский","category":"Магазины","name":"Цвет-Деко","discount":"10% по «Профдисконту» и кодовому слову «ПРОФСОЮЗ»","address":"ул. Викулова, 40","url":"https://m.vk.ru/wall-106171150_51939","coords":[{"address":"ул. Викулова, 40","lat":56.820121,"lon":60.530061}]},{"id":30,"district":"Железнодорожный","category":"Красота, спорт и услуги","name":"Фитнессимо","discount":"Разовое 300 ₽, 1 мес. 2 000 ₽, год 10 000 ₽","address":"ул. Луначарского, 21","url":"https://profilaktica.ru/specialists/zdorovyy-student/poleznaya-informatsiya/kak-zanimatsya-sportom-po-lgotnoy-tsene/","coords":[{"address":"ул. Луначарского, 21","lat":56.854061,"lon":60.615698}]},{"id":31,"district":"Железнодорожный","category":"Красота, спорт и услуги","name":"Автошкола «АСпорт+»","discount":"Скидка 900 ₽ при предъявлении студенческого","address":"ул. Пехотинцев, 12","url":"https://asport-avto.ru/aktsii/","coords":[{"address":"ул. Пехотинцев, 12","lat":56.867305,"lon":60.556792}]},{"id":32,"district":"Железнодорожный","category":"Магазины","name":"Kari","discount":"+8% по «Профдисконту» + карта Kari","address":"ул. Билимбаевская, 15","url":"https://profdiscount.ru/uploads/pdf/2026-08-28/ocd8tHU9CRUUnvotdkc1g4lEhvVPCveYQ7nJ32ED.pdf","coords":[{"address":"ул. Билимбаевская, 15","lat":56.881596,"lon":60.516365}]},{"id":33,"district":"Железнодорожный","category":"Красота, спорт и услуги","name":"Пригородные кассы СПК (Вокзал)","discount":"Скидка 50% на электрички с 1 сентября по 15 июня (очное отделение)","address":"ул. Вокзальная, 22","url":"https://www.svrpk.ru/for-passengers/information/discounts/for-students/","coords":[{"address":"ул. Вокзальная, 22","lat":56.858502,"lon":60.605366}]},{"id":34,"district":"Кировский","category":"Еда и напитки","name":"Кофейня Duo","discount":"50% на напитки и десерты студентам УрФУ, РАНХиГС, УрГЭУ, УГГУ («соседская скидка»)","address":"ул. Мамина-Сибиряка, 101","url":"https://www.groza.media/posts/skidki-dlya-studentov-v-ekaterinburge","coords":[{"address":"ул. Мамина-Сибиряка, 101","lat":56.844394,"lon":60.616999}]},{"id":35,"district":"Кировский","category":"Еда и напитки","name":"Gna Market Shop","discount":"Акция «1+1» на кофе (оригинал студенческого очного отделения)","address":"ул. Малышева, 107/1","url":"https://www.e1.ru/text/entertainment/2024/02/04/73180757/","coords":[{"address":"ул. Малышева, 107/1","lat":56.839289,"lon":60.640672}]},{"id":36,"district":"Кировский","category":"Еда и напитки","name":"Кафе «Скороед»","discount":"15% на всё меню при предъявлении студенческого на кассе","address":"пр. Ленина, 53","url":"https://www.groza.media/posts/skidki-dlya-studentov-v-ekaterinburge","coords":[{"address":"пр. Ленина, 53","lat":56.840862,"lon":60.617827}]},{"id":37,"district":"Кировский","category":"Еда и напитки","name":"Кафе «Дамаск»","discount":"10–15% на бизнес-ланч","address":"ул. Малышева, 140","url":"https://www.e1.ru/text/entertainment/2024/02/04/73180757/","coords":[{"address":"ул. Малышева, 140","lat":56.84024,"lon":60.657268}]},{"id":38,"district":"Кировский","category":"Еда и напитки","name":"Столовые УрФУ («Комбинат Питания», «Кампус»)","discount":"5% членам профсоюза через СКС РФ (кроме 12:00–14:30)","address":"ул. Мира, 19; ул. Софьи Ковалевской, 5","url":"https://urfu.ru/ru/students/leisure/student-union/","coords":[{"address":"ул. Мира, 19","lat":56.843972,"lon":60.654108},{"address":"ул. Софьи Ковалевской, 5","lat":56.842359,"lon":60.655402}]},{"id":39,"district":"Кировский","category":"Еда и напитки","name":"Додо Пицца","discount":"Электронный «Студенческий билет» на кассе","address":"пр. Ленина, 72; ул. Советская, 45","url":"https://m.vk.ru/wall-83709377_279084","coords":[{"address":"пр. Ленина, 72","lat":56.842453,"lon":60.647364},{"address":"ул. Советская, 45","lat":56.856854,"lon":60.641375}]},{"id":40,"district":"Кировский","category":"Культура и досуг","name":"Музей истории и археологии Урала (СОКМ)","discount":"Бесплатно в последнюю среду месяца, льготный билет, Пушкинская карта","address":"пр. Ленина, 69/10","url":"https://uole-museum.ru/contacts/chasto-zadavaemye-voprosy/","coords":[{"address":"пр. Ленина, 69/10","lat":56.84108,"lon":60.622329}]},{"id":41,"district":"Кировский","category":"Культура и досуг","name":"Музей истории Екатеринбурга (МИЕ), Дом Метенкова, кластер «Л52»","discount":"Оплата Пушкинской картой (14–22 года); при группе от 10 чел. 1 сопровождающий бесплатно","address":"ул. Карла Либкнехта, 26, 36; пр. Ленина, 52","url":"https://m-i-e.ru/pushkinkarta","coords":[{"address":"ул. Карла Либкнехта, 26","lat":56.840729,"lon":60.611312},{"address":"ул. Карла Либкнехта, 36","lat":56.841938,"lon":60.610989},{"address":"пр. Ленина, 52","lat":56.839877,"lon":60.625053}]},{"id":42,"district":"Кировский","category":"Культура и досуг","name":"ОМПУ (Литературный квартал)","discount":"Льготный билет 200 ₽ (вместо 300 ₽), Пушкинская карта","address":"ул. Пролетарская, 6, 10, 16; ул. Царская, 7","url":"https://ompural.ru/activities/novosti/po-pushkinskoy-karte-mozhno-posetit-muzei-literaturnogo-kvartala","coords":[{"address":"ул. Пролетарская, 6","lat":56.842421,"lon":60.606874},{"address":"ул. Пролетарская, 10","lat":56.84275,"lon":60.606812},{"address":"ул. Пролетарская, 16","lat":56.843375,"lon":60.606513},{"address":"ул. Царская, 7","lat":56.843425,"lon":60.60746}]},{"id":43,"district":"Кировский","category":"Культура и досуг","name":"Екатеринбургский ТЮЗ","discount":"Оплата Пушкинской картой и кассовые льготы","address":"ул. Карла Либкнехта, 48","url":"https://xn--g1av0b.xn--80acgfbsl1azdqr.xn--p1ai/","coords":[{"address":"ул. Карла Либкнехта, 48","lat":56.847363,"lon":60.610788}]},{"id":44,"district":"Кировский","category":"Культура и досуг","name":"Свердловский театр музыкальной комедии","discount":"Оплата спектаклей Пушкинской картой","address":"пр. Ленина, 47","url":"https://afisha.yandex.ru/yekaterinburg/theatre/places/sverdlovskij-teatr-muzykalnoi-komedii","coords":[{"address":"пр. Ленина, 47","lat":56.839981,"lon":60.614029}]},{"id":45,"district":"Кировский","category":"Культура и досуг","name":"Коляда-театр","discount":"Оплата спектаклей Пушкинской картой","address":"пр. Ленина, 97","url":"https://ekb.kassy.ru/venue/kolyada-teatr-110/","coords":[{"address":"пр. Ленина, 97","lat":56.842908,"lon":60.640927}]},{"id":46,"district":"Кировский","category":"Культура и досуг","name":"Центр современной драматургии (ЦСД)","discount":"Оплата спектаклей Пушкинской картой","address":"ул. Малышева, 145а, лит. Ф","url":"https://afisha.yandex.ru/yekaterinburg/theatre/places/centr-sovremennoi-dramaturgii?marketing=weekly-cinema-click%2F","coords":[{"address":"ул. Малышева, 145а, лит. Ф","lat":56.842529,"lon":60.666427}]},{"id":47,"district":"Кировский","category":"Культура и досуг","name":"Учебный театр ЕГТИ","discount":"Оплата студенческих спектаклей Пушкинской картой","address":"ул. Карла Либкнехта, 38","url":"https://studgorod.ru/news/prihodite-na-studencheskie-spektakli-teatralnogo-instituta-v-dekabre","coords":[{"address":"ул. Карла Либкнехта, 38","lat":56.842406,"lon":60.611161}]},{"id":48,"district":"Кировский","category":"Культура и досуг","name":"Свердловская академическая филармония","discount":"Оплата концертов Пушкинской картой, квоты по вузовским абонементам","address":"ул. Карла Либкнехта, 38а","url":"https://sgaf.ru/?branch=&hall=&genre=&pushkin=1&lfa=&abonement=&seats=&search=&date=&month=","coords":[{"address":"ул. Карла Либкнехта, 38а","lat":56.842703,"lon":60.610903}]},{"id":49,"district":"Кировский","category":"Культура и досуг","name":"Премьер Зал «Парк Хаус»","discount":"15% студентам по студенческому, Пушкинская карта","address":"ул. Сулимова, 50","url":"https://premierzal.ru/pages/akzii","coords":[{"address":"ул. Сулимова, 50","lat":56.863373,"lon":60.630848}]},{"id":50,"district":"Кировский","category":"Культура и досуг","name":"Sport-боулинг (бывш. F1 Bowling)","discount":"По будням до 18:00 скидка 50% по тарифу «Полцены»","address":"ул. Блюхера, 58","url":"https://kids-event.ru/ekaterinburg/podborki/bouling-v-ekaterinburge","coords":[{"address":"ул. Блюхера, 58","lat":56.864331,"lon":60.671048}]},{"id":51,"district":"Кировский","category":"Красота, спорт и услуги","name":"Барбершоп «Связи»","discount":"Вт–чт 12:00–17:00 стрижка от 800 ₽ (очное отделение)","address":"ул. Комсомольская, 67","url":"https://svyazi.pro/skidka-dlya-studentov","coords":[{"address":"ул. Комсомольская, 67","lat":56.837016,"lon":60.66182}]},{"id":52,"district":"Кировский","category":"Красота, спорт и услуги","name":"Фитнес-клуб «Пионер»","discount":"Разовое 300 ₽, 1 мес. 1 990 ₽, год 11 900 ₽","address":"ул. Смазчиков, 3","url":"https://profilaktica.ru/specialists/zdorovyy-student/poleznaya-informatsiya/kak-zanimatsya-sportom-po-lgotnoy-tsene/","coords":[{"address":"ул. Смазчиков, 3","lat":56.85951,"lon":60.620498}]},{"id":53,"district":"Кировский","category":"Красота, спорт и услуги","name":"ЕвроПринт","discount":"Скидка 7% по студенческому","address":"ул. Советская, 25","url":"https://europrint.ru/akcii/","coords":[{"address":"ул. Советская, 25","lat":56.853798,"lon":60.634619}]},{"id":54,"district":"Кировский","category":"Красота, спорт и услуги","name":"COPY.RU","discount":"Скидка 10% на услуги копицентра по студенческому","address":"ул. Мамина-Сибиряка, 70","url":"https://copy.ru/copycenter/kopiczentr-ekaterinburg/","coords":[{"address":"ул. Мамина-Сибиряка, 70","lat":56.841317,"lon":60.616865}]},{"id":55,"district":"Кировский","category":"Красота, спорт и услуги","name":"Культура зрения","discount":"25% на заказ медицинских очков","address":"ул. Гагарина, 35","url":"https://culturavision.com/akcii/","coords":[{"address":"ул. Гагарина, 35","lat":56.841246,"lon":60.646589}]},{"id":56,"district":"Кировский","category":"Магазины","name":"РОБЕК, Kari, Belwest, REDMOND, Котильон","discount":"Скидки 3–14% по карте «Профсоюзный дисконт»","address":"ул. Первомайская, 18; ул. Уральская, 70, 57/2; ул. Сулимова, 50; ул. Комсомольская, 5","url":"https://profdiscount.ru/uploads/pdf/2026-08-28/ocd8tHU9CRUUnvotdkc1g4lEhvVPCveYQ7nJ32ED.pdf","coords":[{"address":"ул. Первомайская, 18","lat":56.841785,"lon":60.60941},{"address":"ул. Уральская, 70","lat":56.854346,"lon":60.635084},{"address":"ул. Уральская, 57/2","lat":56.858666,"lon":60.631057},{"address":"ул. Сулимова, 50","lat":56.863373,"lon":60.630848},{"address":"ул. Комсомольская, 5","lat":56.855969,"lon":60.654621}]},{"id":57,"district":"Кировский","category":"Красота, спорт и услуги","name":"Пункт выдачи ЕКАРТА","discount":"Оформление льготной ЕКАРТы (30 ₽/поездка или 1 200 ₽/мес.)","address":"пр. Ленина, 101/2","url":"https://www.ekarta-ek.ru/obshchie-razdely/contacts/","coords":[{"address":"пр. Ленина, 101/2","lat":56.844072,"lon":60.644093}]},{"id":58,"district":"Ленинский","category":"Еда и напитки","name":"Кофейня Duo","discount":"50% на напитки и десерты студентам УрФУ, РАНХиГС, УрГЭУ, УГГУ","address":"ул. Куйбышева, 41; ул. Вайнера, 9; ул. 8 Марта, 46","url":"https://www.groza.media/posts/skidki-dlya-studentov-v-ekaterinburge","coords":[{"address":"ул. Куйбышева, 41","lat":56.826766,"lon":60.597147},{"address":"ул. Вайнера, 9","lat":56.836542,"lon":60.595671},{"address":"ул. 8 Марта, 46","lat":56.828978,"lon":60.59963}]},{"id":59,"district":"Ленинский","category":"Еда и напитки","name":"Coffee me","discount":"15% студентам (оригинал студенческого очного отделения)","address":"пр. Ленина, 36","url":"https://www.e1.ru/text/entertainment/2024/02/04/73180757/","coords":[{"address":"пр. Ленина, 36","lat":56.836475,"lon":60.583917}]},{"id":60,"district":"Ленинский","category":"Еда и напитки","name":"Simple Coffee","discount":"10% по карте ISIC","address":"ул. Хохрякова, 23; ул. 8 Марта, 32, 51; ул. Радищева, 24","url":"https://www.e1.ru/text/entertainment/2024/02/04/73180757/","coords":[{"address":"ул. Хохрякова, 23","lat":56.833601,"lon":60.592611},{"address":"ул. 8 Марта, 32","lat":56.83017,"lon":60.600859},{"address":"ул. 8 Марта, 51","lat":56.823574,"lon":60.605472},{"address":"ул. Радищева, 24","lat":56.829934,"lon":60.588395}]},{"id":61,"district":"Ленинский","category":"Еда и напитки","name":"Додо Пицца","discount":"Электронный «Студенческий билет» на кассе","address":"ул. 8 Марта, 43А; ул. Малышева, 31; ул. Шаумяна, 87; пр. Ленина, 38А","url":"https://m.vk.ru/wall-83709377_279084","coords":[{"address":"ул. 8 Марта, 43А","lat":56.826688,"lon":60.605132},{"address":"ул. Малышева, 31","lat":56.833959,"lon":60.596329},{"address":"ул. Шаумяна, 87","lat":56.813057,"lon":60.572116},{"address":"пр. Ленина, 38А","lat":56.838491,"lon":60.611226}]},{"id":62,"district":"Ленинский","category":"Культура и досуг","name":"ЕМИИ (Главное здание, Эрмитаж-Урал, Наивное искусство, Камнерезное дело)","discount":"Бесплатно в последнюю среду месяца для всех студентов, льготный 150–250 ₽ (колледжи до 18 лет), Пушкинская карта","address":"ул. Воеводина, 5; ул. Вайнера, 11; ул. Розы Люксембург, 18; ул. Пушкина, 5","url":"https://i-z-o.art/visit/tickets/","coords":[{"address":"ул. Воеводина, 5","lat":56.835203,"lon":60.603211},{"address":"ул. Вайнера, 11","lat":56.832947,"lon":60.596316},{"address":"ул. Розы Люксембург, 18","lat":56.833478,"lon":60.61204},{"address":"ул. Пушкина, 5","lat":56.836341,"lon":60.607987}]},{"id":63,"district":"Ленинский","category":"Культура и досуг","name":"СОКМ (Дом Поклевских-Козелл, Музей природы, Музей Э. Неизвестного, Музей радио)","discount":"Бесплатно в последнюю среду месяца (дневные вузы РФ), льготный билет (в Музее природы 200 ₽), Пушкинская карта","address":"ул. Малышева, 46; ул. Горького, 4; ул. Добролюбова, 14; ул. Розы Люксембург, 9/11","url":"https://uole-museum.ru/contacts/chasto-zadavaemye-voprosy/","coords":[{"address":"ул. Малышева, 46","lat":56.834035,"lon":60.602144},{"address":"ул. Горького, 4","lat":56.837276,"lon":60.605576},{"address":"ул. Добролюбова, 14","lat":56.831727,"lon":60.603762},{"address":"ул. Розы Люксембург, 9/11","lat":56.829437,"lon":60.613901}]},{"id":64,"district":"Ленинский","category":"Культура и досуг","name":"Исторический парк «Россия — Моя история»","discount":"Единый студенческий билет 200 ₽ (вместо 500 ₽), Пушкинская карта","address":"ул. Народной Воли, 49","url":"https://ekaterinburg.myhistorypark.ru/for-visitors/biletyi/","coords":[{"address":"ул. Народной Воли, 49","lat":56.825605,"lon":60.607352}]},{"id":65,"district":"Ленинский","category":"Культура и досуг","name":"Дом-музей П. П. Бажова (ОМПУ), Водонапорная башня (МИЕ), Театр эстрады","discount":"Льготный билет 200 ₽ (ОМПУ), Пушкинская карта","address":"ул. Чапаева, 11; ул. Горького, 4в; ул. 8 Марта, 15","url":"https://estradaural.ru/","coords":[{"address":"ул. Чапаева, 11","lat":56.818348,"lon":60.613407},{"address":"ул. Горького, 4в","lat":56.837892,"lon":60.605469},{"address":"ул. 8 Марта, 15","lat":56.835646,"lon":60.599998}]},{"id":66,"district":"Ленинский","category":"Культура и досуг","name":"Гринвич Синема","discount":"10% студентам очного отделения в будни в кассе","address":"ул. 8 Марта, 46","url":"https://grinvich-cinema.ru/actions/skidki-kinoteatra/","coords":[{"address":"ул. 8 Марта, 46","lat":56.828978,"lon":60.59963}]},{"id":67,"district":"Ленинский","category":"Культура и досуг","name":"Пассаж Синема","discount":"10% студентам очного отделения в будни в кассе","address":"ул. Вайнера, 9","url":"https://passage-cinema.ru/actions/skidki-v-passazh-sinema-/","coords":[{"address":"ул. Вайнера, 9","lat":56.836542,"lon":60.595671}]},{"id":68,"district":"Ленинский","category":"Культура и досуг","name":"Премьер Зал «Гранат»","discount":"15% по студенческому, Пушкинская карта","address":"ул. Амундсена, 63","url":"https://premierzal.ru/pages/akzii","coords":[{"address":"ул. Амундсена, 63","lat":56.797334,"lon":60.581939}]},{"id":69,"district":"Ленинский","category":"Культура и досуг","name":"Открытый каток СК «Юность»","discount":"Со своими коньками: 200 ₽ в будни, 300 ₽ в выходные (очное отделение)","address":"ул. Куйбышева, 32а","url":"https://vse-na-katok.ru/ekaterinburg/otkrytyj-katok-junost-raspisanie-i-ceny-2/","coords":[{"address":"ул. Куйбышева, 32а","lat":56.826233,"lon":60.597217}]},{"id":70,"district":"Ленинский","category":"Культура и досуг","name":"Уральский Игровой Клуб (антикафе)","discount":"Социальная скидка 20% по студенческому","address":"ул. 8 Марта, 95","url":"https://uralgameclub.ru/","coords":[{"address":"ул. 8 Марта, 95","lat":56.81486,"lon":60.60813}]},{"id":71,"district":"Ленинский","category":"Культура и досуг","name":"Точка Квестов","discount":"20% с пн по пт при наличии студенческого хотя бы у одного участника","address":"ул. Чапаева, 14к7","url":"https://tochka-kvestov.ru/promotions/skidka-studentam","coords":[{"address":"ул. Чапаева, 14к7","lat":56.822108,"lon":60.611701}]},{"id":72,"district":"Ленинский","category":"Красота, спорт и услуги","name":"Барбершоп «Связи»","discount":"Вт–чт 12:00–17:00 стрижка от 800 ₽ (очное отделение)","address":"ул. Шаумяна, 30","url":"https://svyazi.pro/skidka-dlya-studentov","coords":[{"address":"ул. Шаумяна, 30","lat":56.81041,"lon":60.58393}]},{"id":73,"district":"Ленинский","category":"Красота, спорт и услуги","name":"Барбершоп «New Barber Club»","discount":"15% на визит студентам с пн по ср","address":"ул. Амундсена, 71","url":"https://new-barber-club.clients.site/","coords":[{"address":"ул. Амундсена, 71","lat":56.794324,"lon":60.577442}]},{"id":74,"district":"Ленинский","category":"Красота, спорт и услуги","name":"Green Fitness","discount":"Скидка 10% при покупке клубной карты","address":"ул. 8 Марта, 46","url":"https://greenfit-ekb.ru/tariffs","coords":[{"address":"ул. 8 Марта, 46","lat":56.828978,"lon":60.59963}]},{"id":75,"district":"Ленинский","category":"Красота, спорт и услуги","name":"XFIT Антарес","discount":"Специальная карта «Студенческая» на 365 дней","address":"ул. Шейнкмана, 121","url":"https://www.xfit.ru/club/ekaterinburg/x-fit-antares-premium/cards/","coords":[{"address":"ул. Шейнкмана, 121","lat":56.819467,"lon":60.59191}]},{"id":76,"district":"Ленинский","category":"Красота, спорт и услуги","name":"МетроFitness","discount":"Разовое 500 ₽, 1 мес. от 1 500 ₽, год от 2 999 ₽","address":"ул. Амундсена, 63","url":"https://profilaktica.ru/specialists/zdorovyy-student/poleznaya-informatsiya/kak-zanimatsya-sportom-po-lgotnoy-tsene/","coords":[{"address":"ул. Амундсена, 63","lat":56.797334,"lon":60.581939}]},{"id":77,"district":"Ленинский","category":"Красота, спорт и услуги","name":"ЕвроПринт","discount":"Скидка 7% по студенческому","address":"ул. Академика Бардина, 32/1; ул. 8 Марта, 57","url":"https://europrint.ru/akcii/","coords":[{"address":"ул. Академика Бардина, 32/1","lat":56.801594,"lon":60.570017},{"address":"ул. 8 Марта, 57","lat":56.821189,"lon":60.606114}]},{"id":78,"district":"Ленинский","category":"Красота, спорт и услуги","name":"COPY.RU","discount":"Скидка 10% на услуги копицентра по студенческому","address":"пер. Банковский, 8","url":"https://copy.ru/copycenter/kopiczentr-ekaterinburg/","coords":[{"address":"пер. Банковский, 8","lat":56.835325,"lon":60.596735}]},{"id":79,"district":"Ленинский","category":"Красота, спорт и услуги","name":"Автошкола ДОСААФ","discount":"Льгота студентам по справке с места учёбы","address":"ул. Малышева, 31Д, оф. 308","url":"https://ekaterinburg.autoschool.dosaaf.ru/statesupport/","coords":[{"address":"ул. Малышева, 31Д, оф. 308","lat":56.835002,"lon":60.601052}]},{"id":80,"district":"Ленинский","category":"Магазины","name":"EKONIKA (Эконика)","discount":"10% с первой покупки по «Карте студента» + кешбэк бонусами","address":"ул. 8 Марта, 46; ул. Вайнера, 9","url":"https://ekonika.ru/landing/student_card","coords":[{"address":"ул. 8 Марта, 46","lat":56.828978,"lon":60.59963},{"address":"ул. Вайнера, 9","lat":56.836542,"lon":60.595671}]},{"id":81,"district":"Ленинский","category":"Магазины","name":"Леонардо","discount":"До 15% на товары для творчества и канцелярию по промокоду преподавателя","address":"ул. 8 Марта, 46","url":"https://leonardo.ru/shop/eburg3/","coords":[{"address":"ул. 8 Марта, 46","lat":56.828978,"lon":60.59963}]},{"id":82,"district":"Ленинский","category":"Магазины","name":"Ralf Ringer, РОБЕК, Kari, Покровский, Belwest, REDMOND, Velvet Season, Apriori, Luisa Cerano, Brastyling","discount":"Скидки 3–30% по карте «Профсоюзный дисконт»","address":"ул. 8 Марта, 46, 110; ул. Вайнера, 9, 19; ул. Малышева, 16; ул. Амундсена, 65","url":"https://profdiscount.ru/uploads/pdf/2026-08-28/ocd8tHU9CRUUnvotdkc1g4lEhvVPCveYQ7nJ32ED.pdf","coords":[{"address":"ул. 8 Марта, 46","lat":56.828978,"lon":60.59963},{"address":"ул. 8 Марта, 110","lat":56.81371,"lon":60.607747},{"address":"ул. Вайнера, 9","lat":56.836542,"lon":60.595671},{"address":"ул. Вайнера, 19","lat":56.831556,"lon":60.597002},{"address":"ул. Малышева, 16","lat":56.832367,"lon":60.588948},{"address":"ул. Амундсена, 65","lat":56.795793,"lon":60.580694}]},{"id":83,"district":"Ленинский","category":"Красота, спорт и услуги","name":"Культура зрения","discount":"25% на заказ медицинских очков","address":"ул. Хохрякова, 63","url":"https://culturavision.com/akcii/","coords":[{"address":"ул. Хохрякова, 63","lat":56.828808,"lon":60.595007}]},{"id":84,"district":"Ленинский","category":"Красота, спорт и услуги","name":"Пункты ЕКАРТА","discount":"Оформление и обслуживание студенческой ЕКАРТы","address":"ул. Отто Шмидта, 58; ул. Малышева, 44","url":"https://www.ekarta-ek.ru/obshchie-razdely/contacts/","coords":[{"address":"ул. Отто Шмидта, 58","lat":56.810965,"lon":60.60763},{"address":"ул. Малышева, 44","lat":56.833666,"lon":60.600668}]},{"id":85,"district":"Октябрьский","category":"Еда и напитки","name":"Кофе Брют","discount":"50% по студенческому билету или справке об обучении","address":"пр. Ленина, 48","url":"https://m.vk.ru/wall-233999750_150","coords":[{"address":"пр. Ленина, 48","lat":56.839674,"lon":60.619}]},{"id":86,"district":"Октябрьский","category":"Еда и напитки","name":"Кофейня Duo","discount":"50% на напитки и десерты студентам УрФУ, РАНХиГС, УрГЭУ, УГГУ","address":"ул. Куйбышева, 44д; ул. Малышева, 71","url":"https://www.groza.media/posts/skidki-dlya-studentov-v-ekaterinburge","coords":[{"address":"ул. Куйбышева, 44д","lat":56.826656,"lon":60.61673},{"address":"ул. Малышева, 71","lat":56.837001,"lon":60.623081}]},{"id":87,"district":"Октябрьский","category":"Еда и напитки","name":"Para Coffee","discount":"30% студентам по будням 08:00–18:00 (очное отделение)","address":"пр. Ленина, 48","url":"https://www.e1.ru/text/entertainment/2024/02/04/73180757/","coords":[{"address":"пр. Ленина, 48","lat":56.839674,"lon":60.619}]},{"id":88,"district":"Октябрьский","category":"Еда и напитки","name":"Кофейня «МКС»","discount":"20% на кофе и еду (оригинал студенческого очного отделения)","address":"ул. Белинского, 30","url":"https://www.e1.ru/text/entertainment/2024/02/04/73180757/","coords":[{"address":"ул. Белинского, 30","lat":56.833041,"lon":60.614327}]},{"id":89,"district":"Октябрьский","category":"Еда и напитки","name":"Simple Coffee","discount":"10% по карте ISIC","address":"ул. Белинского, 71; ул. Тверитина, 41","url":"https://www.e1.ru/text/entertainment/2024/02/04/73180757/","coords":[{"address":"ул. Белинского, 71","lat":56.829282,"lon":60.617116},{"address":"ул. Тверитина, 41","lat":56.821696,"lon":60.626011}]},{"id":90,"district":"Октябрьский","category":"Еда и напитки","name":"Столовая УрФУ","discount":"5% членам профсоюза через СКС РФ (кроме 12:00–14:30)","address":"ул. Куйбышева, 48","url":"https://urfu.ru/ru/students/leisure/student-union/","coords":[{"address":"ул. Куйбышева, 48","lat":56.828364,"lon":60.618305}]},{"id":91,"district":"Октябрьский","category":"Культура и досуг","name":"Уральский филиал ГМИИ им. А. С. Пушкина","discount":"Льготный билет 250 ₽ (вместо 350 ₽), Пушкинская карта","address":"пр. Ленина, 50, вход 6","url":"https://pushkinmuseum.art/visitors/tickets/docs/podtverzhdayuschie_dokumenti.php","coords":[{"address":"пр. Ленина, 50, вход 6","lat":56.839771,"lon":60.62136}]},{"id":92,"district":"Октябрьский","category":"Культура и досуг","name":"Урал Опера Балет, Екатеринбургский театр кукол","discount":"Оплата билетов Пушкинской картой (14–22 года)","address":"пр. Ленина, 46а; ул. Мамина-Сибиряка, 143","url":"https://uralopera.ru/visitors/tickets","coords":[{"address":"пр. Ленина, 46а","lat":56.838799,"lon":60.616629},{"address":"ул. Мамина-Сибиряка, 143","lat":56.838172,"lon":60.618767}]},{"id":93,"district":"Октябрьский","category":"Культура и досуг","name":"Континент Синема (КомсоМолл)","discount":"Оплата российского кино Пушкинской картой","address":"Сибирский тракт (дублёр), 2","url":"https://kontinent-cinema.ru/pushkinskaya-karta","coords":[{"address":"Сибирский тракт (дублёр), 2","lat":56.825687,"lon":60.639486}]},{"id":94,"district":"Октябрьский","category":"Культура и досуг","name":"Екатеринбургский зоопарк","discount":"Льготный билет 300 ₽ (вместо 700 ₽) по студенческому","address":"ул. Мамина-Сибиряка, 189","url":"https://xn--80ankoagi.xn--80acgfbsl1azdqr.xn--p1ai/","coords":[{"address":"ул. Мамина-Сибиряка, 189","lat":56.832521,"lon":60.62191}]},{"id":95,"district":"Октябрьский","category":"Культура и досуг","name":"Каток «Северное сияние» (ЦПКиО им. Маяковского)","discount":"Бесплатный вход по будням до 15:00 (очное отделение, карта входа 80 ₽)","address":"ул. Мичурина, 230","url":"https://xn--80andq.xn--e1agfrc5b.xn--p1ai/katok","coords":[{"address":"ул. Мичурина, 230","lat":56.814743,"lon":60.645271}]},{"id":96,"district":"Октябрьский","category":"Красота, спорт и услуги","name":"Powerhouse Gym","discount":"Программа «Здоровый студент»: 3 000 ₽/мес., 9 000 ₽/год","address":"Сибирский тракт, 2","url":"https://profilaktica.ru/specialists/zdorovyy-student/poleznaya-informatsiya/kak-zanimatsya-sportom-po-lgotnoy-tsene/","coords":[{"address":"Сибирский тракт, 2","lat":56.825687,"lon":60.639486}]},{"id":97,"district":"Октябрьский","category":"Красота, спорт и услуги","name":"Фитнес-клуб в ТЦ «Антей»","discount":"Разовое 300 ₽, 1 мес. 2 000 ₽, год 10 000 ₽","address":"ул. Малышева, 53","url":"https://profilaktica.ru/specialists/zdorovyy-student/poleznaya-informatsiya/kak-zanimatsya-sportom-po-lgotnoy-tsene/","coords":[{"address":"ул. Малышева, 53","lat":56.836288,"lon":60.615646}]},{"id":98,"district":"Октябрьский","category":"Красота, спорт и услуги","name":"ДЮСШ «Росток»","discount":"Безлимитный абонемент в тренажёрный зал — 1 020 ₽/мес.","address":"ул. Большакова, 11","url":"https://profilaktica.ru/specialists/zdorovyy-student/poleznaya-informatsiya/kak-zanimatsya-sportom-po-lgotnoy-tsene/","coords":[{"address":"ул. Большакова, 11","lat":56.820366,"lon":60.635115}]},{"id":99,"district":"Октябрьский","category":"Красота, спорт и услуги","name":"Свердловская автошкола","discount":"Бессрочная скидка 1 000 ₽ по студенческому","address":"ул. Сибирский тракт, 8б, оф. 428","url":"https://koltsovoauto.ru/akciy/skidki-studentam/","coords":[{"address":"ул. Сибирский тракт, 8б, оф. 428","lat":56.824753,"lon":60.645077}]},{"id":100,"district":"Октябрьский","category":"Красота, спорт и услуги","name":"Культура зрения","discount":"25% на заказ медицинских очков","address":"ул. Куйбышева, 135","url":"https://culturavision.com/akcii/","coords":[{"address":"ул. Куйбышева, 135","lat":56.831218,"lon":60.637895}]},{"id":101,"district":"Октябрьский","category":"Магазины","name":"РОБЕК, Обувной Дом Покровский","discount":"10% («РОБЕК») и 7% («Покровский») по «Профдисконту»","address":"ул. Карла Либкнехта, 35; ул. Малышева, 84; пр. Ленина, 46","url":"https://profdiscount.ru/uploads/pdf/2026-08-28/ocd8tHU9CRUUnvotdkc1g4lEhvVPCveYQ7nJ32ED.pdf","coords":[{"address":"ул. Карла Либкнехта, 35","lat":56.844572,"lon":60.609805},{"address":"ул. Малышева, 84","lat":56.835433,"lon":60.617203},{"address":"пр. Ленина, 46","lat":56.839137,"lon":60.614027}]},{"id":102,"district":"Орджоникидзевский","category":"Еда и напитки","name":"Simple Coffee","discount":"10% по карте ISIC","address":"ул. 22-го Партсъезда, 10","url":"https://www.e1.ru/text/entertainment/2024/02/04/73180757/","coords":[{"address":"ул. 22-го Партсъезда, 10","lat":56.887772,"lon":60.57871}]},{"id":103,"district":"Орджоникидзевский","category":"Еда и напитки","name":"Додо Пицца","discount":"Электронный «Студенческий билет» на кассе","address":"пр. Космонавтов, 31А","url":"https://m.vk.ru/wall-83709377_279084","coords":[{"address":"пр. Космонавтов, 31А","lat":56.897501,"lon":60.613501}]},{"id":104,"district":"Орджоникидзевский","category":"Культура и досуг","name":"Премьер Зал «Омега»","discount":"15% по студенческому, Пушкинская карта","address":"пр. Космонавтов, 41","url":"https://premierzal.ru/pages/akzii","coords":[{"address":"пр. Космонавтов, 41","lat":56.899663,"lon":60.613205}]},{"id":105,"district":"Орджоникидзевский","category":"Культура и досуг","name":"WARPOINT","discount":"По средам до 18:00 скидка 20% по студенческому","address":"пр. Космонавтов, 108д","url":"https://ekb.warpoint.ru/action","coords":[{"address":"пр. Космонавтов, 108д","lat":56.916585,"lon":60.613212}]},{"id":106,"district":"Орджоникидзевский","category":"Красота, спорт и услуги","name":"Гантеля","discount":"Разовое 400 ₽, 1 мес. 1 450 ₽, год 12 000 ₽","address":"ул. Бакинских Комиссаров, 113","url":"https://profilaktica.ru/specialists/zdorovyy-student/poleznaya-informatsiya/kak-zanimatsya-sportom-po-lgotnoy-tsene/","coords":[{"address":"ул. Бакинских Комиссаров, 113","lat":56.908308,"lon":60.590572}]},{"id":107,"district":"Орджоникидзевский","category":"Красота, спорт и услуги","name":"Я в тонусе","discount":"Разовое 200 ₽, 1 мес. 2 000 ₽, год 10 000 ₽","address":"ул. Совхозная, 2","url":"https://profilaktica.ru/specialists/zdorovyy-student/poleznaya-informatsiya/kak-zanimatsya-sportom-po-lgotnoy-tsene/","coords":[{"address":"ул. Совхозная, 2","lat":56.907608,"lon":60.621933}]},{"id":108,"district":"Орджоникидзевский","category":"Красота, спорт и услуги","name":"Копи Клик","discount":"Скидки по студенческому на печать и оформление работ","address":"ул. Новаторов, 13","url":"https://kopiklik.ru/about/","coords":[{"address":"ул. Новаторов, 13","lat":56.908186,"lon":60.59953}]},{"id":109,"district":"Орджоникидзевский","category":"Красота, спорт и услуги","name":"Автошкола «АСпорт+»","discount":"Скидка 900 ₽ по студенческому","address":"ул. Краснофлотцев, 2А, оф. 8","url":"https://asport-avto.ru/aktsii/","coords":[{"address":"ул. Краснофлотцев, 2А, оф. 8","lat":56.885861,"lon":60.616702}]},{"id":110,"district":"Орджоникидзевский","category":"Красота, спорт и услуги","name":"Культура зрения","discount":"25% на заказ медицинских очков","address":"пр. Космонавтов, 41","url":"https://culturavision.com/akcii/","coords":[{"address":"пр. Космонавтов, 41","lat":56.899663,"lon":60.613205}]},{"id":111,"district":"Орджоникидзевский","category":"Красота, спорт и услуги","name":"Салон оптики «Вдохновение»","discount":"Постоянная социальная скидка 10% студентам","address":"ул. Ильича, 59","url":"https://zoon.ru/ekb/optics/salon_optiki_vdohnovenie/","coords":[{"address":"ул. Ильича, 59","lat":56.896734,"lon":60.605977}]},{"id":112,"district":"Орджоникидзевский","category":"Магазины","name":"РОБЕК, Kari, Покровский, REDMOND","discount":"Скидки 7–14% по «Профдисконту»","address":"пр. Космонавтов, 41, 80, 108д; ул. Старых Большевиков, 31; ул. Красных Командиров, 1А; ул. Бабушкина, 2А","url":"https://profdiscount.ru/uploads/pdf/2026-08-28/ocd8tHU9CRUUnvotdkc1g4lEhvVPCveYQ7nJ32ED.pdf","coords":[{"address":"пр. Космонавтов, 41","lat":56.899663,"lon":60.613205},{"address":"пр. Космонавтов, 80","lat":56.905345,"lon":60.614279},{"address":"пр. Космонавтов, 108д","lat":56.916585,"lon":60.613212},{"address":"ул. Старых Большевиков, 31","lat":56.893347,"lon":60.627226},{"address":"ул. Красных Командиров, 1А","lat":56.893729,"lon":60.61585},{"address":"ул. Бабушкина, 2А","lat":56.882192,"lon":60.631053}]},{"id":113,"district":"Орджоникидзевский","category":"Красота, спорт и услуги","name":"Пункт выдачи ЕКАРТА","discount":"Оформление льготной ЕКАРТы","address":"ул. Машиностроителей, 75","url":"https://www.ekarta-ek.ru/obshchie-razdely/contacts/","coords":[{"address":"ул. Машиностроителей, 75","lat":56.883208,"lon":60.565807}]},{"id":114,"district":"Чкаловский","category":"Еда и напитки","name":"Кофейня Duo","discount":"50% на напитки и десерты студентам УрФУ, РАНХиГС, УрГЭУ, УГГУ","address":"ул. 8 Марта, 149","url":"https://www.groza.media/posts/skidki-dlya-studentov-v-ekaterinburge","coords":[{"address":"ул. 8 Марта, 149","lat":56.806942,"lon":60.61188}]},{"id":115,"district":"Чкаловский","category":"Еда и напитки","name":"Додо Пицца","discount":"Электронный «Студенческий билет» на кассе","address":"ул. Юлиуса Фучика, 3; ул. Титова, 14","url":"https://m.vk.ru/wall-83709377_279084","coords":[{"address":"ул. Юлиуса Фучика, 3","lat":56.798237,"lon":60.617375},{"address":"ул. Титова, 14","lat":56.78151,"lon":60.609001}]},{"id":116,"district":"Чкаловский","category":"Красота, спорт и услуги","name":"МетроFitness","discount":"Разовое 500 ₽, год от 3 999 ₽","address":"ул. Циолковского, 57","url":"https://profilaktica.ru/specialists/zdorovyy-student/poleznaya-informatsiya/kak-zanimatsya-sportom-po-lgotnoy-tsene/","coords":[{"address":"ул. Циолковского, 57","lat":56.805527,"lon":60.612222}]},{"id":117,"district":"Чкаловский","category":"Красота, спорт и услуги","name":"Профит Джим (Profit Gym)","discount":"Разовое 200 ₽, 1 мес. 1 400–2 000 ₽, год 9 000 ₽","address":"ул. Бородина, 4Б","url":"https://profilaktica.ru/specialists/zdorovyy-student/poleznaya-informatsiya/kak-zanimatsya-sportom-po-lgotnoy-tsene/","coords":[{"address":"ул. Бородина, 4Б","lat":56.751113,"lon":60.703005}]},{"id":118,"district":"Чкаловский","category":"Красота, спорт и услуги","name":"Спорт Тайм","discount":"Разовое 250 ₽, 1 мес. 700–1 000 ₽, год 6 500 ₽","address":"ул. Московская, 287","url":"https://profilaktica.ru/specialists/zdorovyy-student/poleznaya-informatsiya/kak-zanimatsya-sportom-po-lgotnoy-tsene/","coords":[{"address":"ул. Московская, 287","lat":56.798331,"lon":60.598756}]},{"id":119,"district":"Чкаловский","category":"Красота, спорт и услуги","name":"Фишка","discount":"Разовое 270 ₽, 1 мес. 1 600 ₽","address":"ул. Титова, 17В","url":"https://profilaktica.ru/specialists/zdorovyy-student/poleznaya-informatsiya/kak-zanimatsya-sportom-po-lgotnoy-tsene/","coords":[{"address":"ул. Титова, 17В","lat":56.77946,"lon":60.613051}]},{"id":120,"district":"Чкаловский","category":"Культура и досуг","name":"Аквапарк «Лимпопо»","discount":"Спецтариф «Для студентов» в будни (пн–пт, 10:00–22:00)","address":"ул. Щербакова, 2","url":"https://limpopo-park.ru/","coords":[{"address":"ул. Щербакова, 2","lat":56.791457,"lon":60.646617}]},{"id":121,"district":"Чкаловский","category":"Культура и досуг","name":"Термальный комплекс «ЮГА»","discount":"Будни 2/3 ч — 1 350 / 1 550 ₽, выходные — 1 650 / 1 950 ₽ (очное отделение)","address":"Горнощитская территория, стр. 7","url":"https://xn--80af4f.xn--p1ai/tseny/","coords":[{"address":"Горнощитская территория, стр. 7","lat":56.700819,"lon":60.547061}]},{"id":122,"district":"Чкаловский","category":"Магазины","name":"EKONIKA (Эконика)","discount":"10% с первой покупки по «Карте студента» + кешбэк бонусами","address":"ул. Нескучная, 3","url":"https://ekonika.ru/landing/student_card","coords":[{"address":"ул. Нескучная, 3","lat":56.740448,"lon":60.544767}]},{"id":123,"district":"Чкаловский","category":"Магазины","name":"Ralf Ringer, РОБЕК, Kari, Покровский","discount":"Скидки 7–30% по «Профдисконту»","address":"ул. Нескучная, 3; ул. Грибоедова, 26; ул. Щербакова, 4; ул. Академика Шварца, 1, 17; ул. 8 Марта, 149","url":"https://profdiscount.ru/uploads/pdf/2026-08-28/ocd8tHU9CRUUnvotdkc1g4lEhvVPCveYQ7nJ32ED.pdf","coords":[{"address":"ул. Нескучная, 3","lat":56.740448,"lon":60.544767},{"address":"ул. Грибоедова, 26","lat":56.754999,"lon":60.706016},{"address":"ул. Щербакова, 4","lat":56.788952,"lon":60.649177},{"address":"ул. Академика Шварца, 1","lat":56.796859,"lon":60.613004},{"address":"ул. Академика Шварца, 17","lat":56.796887,"lon":60.62684},{"address":"ул. 8 Марта, 149","lat":56.806942,"lon":60.61188}]},{"id":124,"district":"Чкаловский","category":"Красота, спорт и услуги","name":"Культура зрения","discount":"25% на заказ медицинских очков","address":"ул. Грибоедова, 22","url":"https://culturavision.com/akcii/","coords":[{"address":"ул. Грибоедова, 22","lat":56.754472,"lon":60.703363}]},{"id":125,"district":"Чкаловский","category":"Красота, спорт и услуги","name":"Пункт выдачи ЕКАРТА","discount":"Оформление льготной ЕКАРТы","address":"ул. Монтерская, 3","url":"https://www.ekarta-ek.ru/obshchie-razdely/contacts/","coords":[{"address":"ул. Монтерская, 3","lat":56.785344,"lon":60.611362}]},{"id":126,"district":"Общегородские и онлайн","category":"Красота, спорт и услуги","name":"ЕКАРТА для студентов","discount":"Поездка 30 ₽ («Электронный кошелёк») или 1 200 ₽/мес. безлимит","address":"Весь город","url":"https://www.ekarta-ek.ru/tvoya-ekarta/studenty/","coords":[]},{"id":127,"district":"Общегородские и онлайн","category":"Красота, спорт и услуги","name":"РЖД (поезда дальнего следования)","discount":"25% на купе через «РЖД Бонус» или «СКС РФ»","address":"Онлайн / вокзалы","url":"https://urfu.ru/ru/students/leisure/student-union/","coords":[]},{"id":128,"district":"Общегородские и онлайн","category":"Магазины","name":"Читай-город","discount":"24% в интернет-магазине по промокоду «ПрофПлюс» (для членов профсоюза)","address":"Онлайн / самовывоз в магазинах сети","url":"https://profplus.info/partners/chitaj-gorod.html","coords":[]},{"id":129,"district":"Общегородские и онлайн","category":"Магазины","name":"ЛитРес","discount":"Спецпредложения в приложении «СКС РФ» (для членов профсоюза)","address":"Онлайн-сервис","url":"https://vk.ru/sksdiskont","coords":[]},{"id":130,"district":"Общегородские и онлайн","category":"Магазины","name":"Lamoda","discount":"15% новым клиентам и 10% действующим по «Профдисконту»","address":"Онлайн-доставка","url":"https://profdiscount.ru/uploads/pdf/2026-08-28/ocd8tHU9CRUUnvotdkc1g4lEhvVPCveYQ7nJ32ED.pdf","coords":[]},{"id":131,"district":"Общегородские и онлайн","category":"Магазины","name":"Аптека «Апрель»","discount":"До 50% от обычной цены по QR-коду «Профдисконта» / «ПрофПлюс» (офлайн)","address":"Сеть во всех районах города","url":"https://profdiscount.ru/company/aprel-set-aptek-1","coords":[]},{"id":132,"district":"Общегородские и онлайн","category":"Магазины","name":"АптекиПлюс","discount":"10% на заказы от 1 500 ₽ по промокоду «Профдисконт»","address":"Онлайн / выдача в аптеках города","url":"https://profdiscount.ru/company/aptekiplius-internet-apteka","coords":[]},{"id":133,"district":"Общегородские и онлайн","category":"Магазины","name":"Флаувау (Flowwow)","discount":"Спецпредложения через платформу «ПрофПлюс»","address":"Онлайн-доставка","url":"https://profplus.info/","coords":[]},{"id":134,"district":"Орджоникидзевский","category":"Еда и напитки","name":"Пышка Малышка (пекарня)","discount":"7% по карте «Профдисконт»","address":"ул. Старых Большевиков, 91","url":"https://profdiscount.ru/uploads/pdf/2026-08-28/ocd8tHU9CRUUnvotdkc1g4lEhvVPCveYQ7nJ32ED.pdf","coords":[{"address":"ул. Старых Большевиков, 91","lat":56.900539,"lon":60.61591}]},{"id":135,"district":"Кировский","category":"Еда и напитки","name":"Пышка Малышка (пекарня)","discount":"7% по карте «Профдисконт»","address":"ул. Комсомольская, 53","url":"https://profdiscount.ru/uploads/pdf/2026-08-28/ocd8tHU9CRUUnvotdkc1g4lEhvVPCveYQ7nJ32ED.pdf","coords":[{"address":"ул. Комсомольская, 53","lat":56.841674,"lon":60.659827}]},{"id":136,"district":"Орджоникидзевский","category":"Еда и напитки","name":"Сдобная сказка (сеть пекарен)","discount":"5% по карте «Профдисконт»","address":"ул. Индустрии, 104; ул. 40 лет Октября, 42/1","url":"https://profdiscount.ru/uploads/pdf/2026-08-28/ocd8tHU9CRUUnvotdkc1g4lEhvVPCveYQ7nJ32ED.pdf","coords":[{"address":"ул. Индустрии, 104","lat":56.906014,"lon":60.610767},{"address":"ул. 40 лет Октября, 42/1","lat":56.894696,"lon":60.587633}]},{"id":137,"district":"Железнодорожный","category":"Еда и напитки","name":"Сдобная сказка (сеть пекарен)","discount":"5% по карте «Профдисконт»","address":"ул. Пехотинцев, 4к2","url":"https://profdiscount.ru/uploads/pdf/2026-08-28/ocd8tHU9CRUUnvotdkc1g4lEhvVPCveYQ7nJ32ED.pdf","coords":[{"address":"ул. Пехотинцев, 4к2","lat":56.871651,"lon":60.546959}]},{"id":138,"district":"Кировский","category":"Еда и напитки","name":"Магазин-кулинария","discount":"10% по карте «Профдисконт»","address":"ул. Комсомольская, 76","url":"https://profdiscount.ru/uploads/pdf/2026-08-28/ocd8tHU9CRUUnvotdkc1g4lEhvVPCveYQ7nJ32ED.pdf","coords":[{"address":"ул. Комсомольская, 76","lat":56.834953,"lon":60.661077}]},{"id":139,"district":"Верх-Исетский","category":"Магазины","name":"Медведь (сеть экомагазинов)","discount":"5% по карте «Профдисконт»","address":"ул. Крауля, 74","url":"https://profdiscount.ru/uploads/pdf/2026-08-28/ocd8tHU9CRUUnvotdkc1g4lEhvVPCveYQ7nJ32ED.pdf","coords":[{"address":"ул. Крауля, 74","lat":56.83128,"lon":60.546374}]},{"id":140,"district":"Верх-Исетский","category":"Магазины","name":"Лакомка (кондитерский магазин)","discount":"2% по карте «Профдисконт»","address":"ул. Белореченская, 28","url":"https://profdiscount.ru/uploads/pdf/2026-08-28/ocd8tHU9CRUUnvotdkc1g4lEhvVPCveYQ7nJ32ED.pdf","coords":[{"address":"ул. Белореченская, 28","lat":56.816808,"lon":60.562386}]},{"id":141,"district":"Кировский","category":"Магазины","name":"Лакомка (кондитерский магазин)","discount":"2% по карте «Профдисконт»","address":"ул. Блюхера, 39","url":"https://profdiscount.ru/uploads/pdf/2026-08-28/ocd8tHU9CRUUnvotdkc1g4lEhvVPCveYQ7nJ32ED.pdf","coords":[{"address":"ул. Блюхера, 39","lat":56.852354,"lon":60.640558}]},{"id":142,"district":"Академический","category":"Магазины","name":"Лакомка (кондитерский магазин)","discount":"2% по карте «Профдисконт»","address":"ул. Краснолесья, 133","url":"https://profdiscount.ru/uploads/pdf/2026-08-28/ocd8tHU9CRUUnvotdkc1g4lEhvVPCveYQ7nJ32ED.pdf","coords":[{"address":"ул. Краснолесья, 133","lat":56.793397,"lon":60.51957}]},{"id":143,"district":"Академический","category":"Магазины","name":"Рыба66.рф","discount":"3% при самовывозе по карте «Профдисконт»","address":"ул. Анатолия Мехренцева, 32","url":"https://profdiscount.ru/uploads/pdf/2026-08-28/ocd8tHU9CRUUnvotdkc1g4lEhvVPCveYQ7nJ32ED.pdf","coords":[{"address":"ул. Анатолия Мехренцева, 32","lat":56.788329,"lon":60.529106}]},{"id":144,"district":"Чкаловский","category":"Магазины","name":"TurkStore (турецкие продукты и посуда)","discount":"3% по карте «Профдисконт»","address":"ул. 8 Марта, 167","url":"https://profdiscount.ru/uploads/pdf/2026-08-28/ocd8tHU9CRUUnvotdkc1g4lEhvVPCveYQ7nJ32ED.pdf","coords":[{"address":"ул. 8 Марта, 167","lat":56.805116,"lon":60.612104}]},{"id":145,"district":"Ленинский","category":"Магазины","name":"Вкусный краб (морепродукты)","discount":"5% по карте «Профдисконт»","address":"ул. Радищева, 6а","url":"https://profdiscount.ru/uploads/pdf/2026-08-28/ocd8tHU9CRUUnvotdkc1g4lEhvVPCveYQ7nJ32ED.pdf","coords":[{"address":"ул. Радищева, 6а","lat":56.831514,"lon":60.598594}]},{"id":146,"district":"Верх-Исетский","category":"Магазины","name":"Рак и Краб (деликатесы)","discount":"5% по карте «Профдисконт»","address":"ул. Токарей, 31/1","url":"https://profdiscount.ru/uploads/pdf/2026-08-28/ocd8tHU9CRUUnvotdkc1g4lEhvVPCveYQ7nJ32ED.pdf","coords":[{"address":"ул. Токарей, 31/1","lat":56.837686,"lon":60.562333}]},{"id":147,"district":"Орджоникидзевский","category":"Магазины","name":"Рак и Краб (деликатесы)","discount":"5% по карте «Профдисконт»","address":"пр. Космонавтов, 106; ул. Ильича, 59","url":"https://profdiscount.ru/uploads/pdf/2026-08-28/ocd8tHU9CRUUnvotdkc1g4lEhvVPCveYQ7nJ32ED.pdf","coords":[{"address":"пр. Космонавтов, 106","lat":56.917198,"lon":60.611497},{"address":"ул. Ильича, 59","lat":56.896734,"lon":60.605977}]},{"id":148,"district":"Ленинский","category":"Магазины","name":"Чайная гавань","discount":"10% по карте «Профдисконт»","address":"ул. Сакко и Ванцетти, 46","url":"https://profdiscount.ru/uploads/pdf/2026-08-28/ocd8tHU9CRUUnvotdkc1g4lEhvVPCveYQ7nJ32ED.pdf","coords":[{"address":"ул. Сакко и Ванцетти, 46","lat":56.836142,"lon":60.588}]},{"id":149,"district":"Чкаловский","category":"Магазины","name":"Royal Roasters (кофе)","discount":"15% по карте «Профдисконт»","address":"ул. Новостроя, 1Б","url":"https://profdiscount.ru/uploads/pdf/2026-08-28/ocd8tHU9CRUUnvotdkc1g4lEhvVPCveYQ7nJ32ED.pdf","coords":[{"address":"ул. Новостроя, 1Б","lat":56.768732,"lon":60.633603}]},{"id":150,"district":"Верх-Исетский","category":"Магазины","name":"Кантата","discount":"10% по карте «Профдисконт» и карте гостя Кантаты","address":"ул. Ясная, 2; ул. Репина, 94; ул. Металлургов, 87; ул. Малышева, 5","url":"https://profdiscount.ru/uploads/pdf/2026-08-28/ocd8tHU9CRUUnvotdkc1g4lEhvVPCveYQ7nJ32ED.pdf","coords":[{"address":"ул. Ясная, 2","lat":56.816416,"lon":60.585969},{"address":"ул. Репина, 94","lat":56.816738,"lon":60.537381},{"address":"ул. Металлургов, 87","lat":56.8232,"lon":60.505336},{"address":"ул. Малышева, 5","lat":56.832691,"lon":60.582336}]},{"id":151,"district":"Октябрьский","category":"Магазины","name":"Кантата","discount":"10% по карте «Профдисконт» и карте гостя Кантаты","address":"ул. Энгельса, 36/529","url":"https://profdiscount.ru/uploads/pdf/2026-08-28/ocd8tHU9CRUUnvotdkc1g4lEhvVPCveYQ7nJ32ED.pdf","coords":[{"address":"ул. Энгельса, 36/529","lat":56.834547,"lon":60.624705}]},{"id":152,"district":"Кировский","category":"Магазины","name":"Кантата","discount":"10% по карте «Профдисконт» и карте гостя Кантаты","address":"ул. Сулимова, 50","url":"https://profdiscount.ru/uploads/pdf/2026-08-28/ocd8tHU9CRUUnvotdkc1g4lEhvVPCveYQ7nJ32ED.pdf","coords":[{"address":"ул. Сулимова, 50","lat":56.863373,"lon":60.630848}]},{"id":153,"district":"Орджоникидзевский","category":"Магазины","name":"Кантата","discount":"10% по карте «Профдисконт» и карте гостя Кантаты","address":"ул. Бабушкина, 2а","url":"https://profdiscount.ru/uploads/pdf/2026-08-28/ocd8tHU9CRUUnvotdkc1g4lEhvVPCveYQ7nJ32ED.pdf","coords":[{"address":"ул. Бабушкина, 2а","lat":56.882192,"lon":60.631053}]},{"id":154,"district":"Чкаловский","category":"Магазины","name":"Кантата","discount":"10% по карте «Профдисконт» и карте гостя Кантаты","address":"ул. Академика Шварца, 15","url":"https://profdiscount.ru/uploads/pdf/2026-08-28/ocd8tHU9CRUUnvotdkc1g4lEhvVPCveYQ7nJ32ED.pdf","coords":[{"address":"ул. Академика Шварца, 15","lat":56.796851,"lon":60.622641}]},{"id":155,"district":"Верх-Исетский","category":"Магазины","name":"Кажан (кожаные изделия)","discount":"10% на товары и гравировку по карте «Профдисконт»","address":"ул. Халтурина, 55","url":"https://profdiscount.ru/uploads/pdf/2026-08-28/ocd8tHU9CRUUnvotdkc1g4lEhvVPCveYQ7nJ32ED.pdf","coords":[{"address":"ул. Халтурина, 55","lat":56.853128,"lon":60.550205}]},{"id":156,"district":"Ленинский","category":"Красота, спорт и услуги","name":"Spirit. Fitness","discount":"Корпоративные тарифы по фото карты «Профдисконт» (заявка на corp@spiritfit.ru)","address":"ул. Вайнера, 48","url":"https://m.vk.ru/wall-106171150_54026","coords":[{"address":"ул. Вайнера, 48","lat":56.829959,"lon":60.596337}]},{"id":157,"district":"Октябрьский","category":"Красота, спорт и услуги","name":"XFIT","discount":"До 30% по карте «Профдисконт» (через корпоративного менеджера)","address":"ул. Ткачей, 17","url":"https://m.vk.ru/wall-106171150_53735","coords":[{"address":"ул. Ткачей, 17","lat":56.816233,"lon":60.632835}]},{"id":158,"district":"Чкаловский","category":"Красота, спорт и услуги","name":"Спортивный центр «Импульс»","discount":"10% на фитнес, йогу, единоборства и гимнастику по карте «Профдисконт»","address":"ул. Бородина, 28","url":"https://vk.ru/wall-106171150_52185","coords":[{"address":"ул. Бородина, 28","lat":56.755857,"lon":60.698559}]},{"id":159,"district":"Железнодорожный","category":"Красота, спорт и услуги","name":"Fitness House","discount":"7% на абонементы по фото/скану карты «Профдисконт»","address":"ул. Готвальда, 24/2","url":"https://m.vk.ru/wall-106171150_51312","coords":[{"address":"ул. Готвальда, 24/2","lat":56.855547,"lon":60.576103}]},{"id":160,"district":"Кировский","category":"Красота, спорт и услуги","name":"Aquagizer (автомойка)","discount":"10% на конвейерную мойку по карте «Профдисконт»","address":"ул. Восточная, 5в","url":"https://profdiscount.ru/uploads/pdf/2026-08-28/ocd8tHU9CRUUnvotdkc1g4lEhvVPCveYQ7nJ32ED.pdf","coords":[{"address":"ул. Восточная, 5в","lat":56.85366,"lon":60.62105}]},{"id":161,"district":"Верх-Исетский","category":"Красота, спорт и услуги","name":"Aquagizer (автомойка)","discount":"10% на конвейерную мойку по карте «Профдисконт»","address":"ул. Бебеля, 29а","url":"https://profdiscount.ru/uploads/pdf/2026-08-28/ocd8tHU9CRUUnvotdkc1g4lEhvVPCveYQ7nJ32ED.pdf","coords":[{"address":"ул. Бебеля, 29а","lat":56.867557,"lon":60.549942}]},{"id":162,"district":"Орджоникидзевский","category":"Красота, спорт и услуги","name":"Aquagizer (автомойка)","discount":"10% на конвейерную мойку по карте «Профдисконт»","address":"ул. Таганская, 66","url":"https://profdiscount.ru/uploads/pdf/2026-08-28/ocd8tHU9CRUUnvotdkc1g4lEhvVPCveYQ7nJ32ED.pdf","coords":[{"address":"ул. Таганская, 66","lat":56.901529,"lon":60.636121}]},{"id":163,"district":"Ленинский","category":"Красота, спорт и услуги","name":"F-MOTORS (автосервис)","discount":"7% и бесплатная диагностика АКПП/ДВС по карте «Профдисконт»","address":"ул. Чернышевского, 5","url":"https://profdiscount.ru/uploads/pdf/2026-08-28/ocd8tHU9CRUUnvotdkc1g4lEhvVPCveYQ7nJ32ED.pdf","coords":[{"address":"ул. Чернышевского, 5","lat":56.832589,"lon":60.601945}]},{"id":164,"district":"Верх-Исетский","category":"Красота, спорт и услуги","name":"Лаборатория Скорости","discount":"15% по карте «Профдисконт»","address":"ул. Кирова, 71а","url":"https://profdiscount.ru/uploads/pdf/2026-08-28/ocd8tHU9CRUUnvotdkc1g4lEhvVPCveYQ7nJ32ED.pdf","coords":[{"address":"ул. Кирова, 71а","lat":56.839651,"lon":60.549581}]},{"id":165,"district":"Кировский","category":"Магазины","name":"Планета Авто","discount":"Бонусы от 7% + статус «Золотой» по карте «Профдисконт»","address":"ул. Комсомольская, 5","url":"https://profdiscount.ru/uploads/pdf/2026-08-28/ocd8tHU9CRUUnvotdkc1g4lEhvVPCveYQ7nJ32ED.pdf","coords":[{"address":"ул. Комсомольская, 5","lat":56.855969,"lon":60.654621}]},{"id":166,"district":"Чкаловский","category":"Магазины","name":"Планета Авто","discount":"Бонусы от 7% + статус «Золотой» по карте «Профдисконт»","address":"ул. Походная, 84; ул. Селькоровская, 104","url":"https://profdiscount.ru/uploads/pdf/2026-08-28/ocd8tHU9CRUUnvotdkc1g4lEhvVPCveYQ7nJ32ED.pdf","coords":[{"address":"ул. Походная, 84","lat":56.771066,"lon":60.628946},{"address":"ул. Селькоровская, 104","lat":56.747813,"lon":60.606474}]},{"id":167,"district":"Октябрьский","category":"Магазины","name":"Планета Авто","discount":"Бонусы от 7% + статус «Золотой» по карте «Профдисконт»","address":"Сибирский тракт, 21","url":"https://profdiscount.ru/uploads/pdf/2026-08-28/ocd8tHU9CRUUnvotdkc1g4lEhvVPCveYQ7nJ32ED.pdf","coords":[{"address":"Сибирский тракт, 21","lat":56.824421,"lon":60.652332}]},{"id":168,"district":"Ленинский","category":"Магазины","name":"Масломарт","discount":"7% на весь ассортимент по карте «Профдисконт»","address":"ул. Амундсена, 119/4","url":"https://m.vk.ru/wall-106171150_53459","coords":[{"address":"ул. Амундсена, 119/4","lat":56.804117,"lon":60.588639}]},{"id":169,"district":"Железнодорожный","category":"Магазины","name":"Масломарт","discount":"7% на весь ассортимент по карте «Профдисконт»","address":"ул. Артинская, 2А","url":"https://m.vk.ru/wall-106171150_53459","coords":[{"address":"ул. Артинская, 2А","lat":56.870736,"lon":60.607034}]},{"id":170,"district":"Верх-Исетский","category":"Магазины","name":"Масломарт","discount":"7% на весь ассортимент по карте «Профдисконт»","address":"ул. Бебеля, 29а/2","url":"https://m.vk.ru/wall-106171150_53459","coords":[{"address":"ул. Бебеля, 29а/2","lat":56.867557,"lon":60.549942}]},{"id":171,"district":"Академический","category":"Магазины","name":"Масломарт","discount":"7% на весь ассортимент по карте «Профдисконт»","address":"ул. Рябинина, 34А","url":"https://m.vk.ru/wall-106171150_53459","coords":[{"address":"ул. Рябинина, 34А","lat":56.796189,"lon":60.509762}]},{"id":172,"district":"Чкаловский","category":"Магазины","name":"Масломарт","discount":"7% на весь ассортимент по карте «Профдисконт»","address":"Водительский проезд, 20/4","url":"https://m.vk.ru/wall-106171150_53459","coords":[{"address":"Водительский проезд, 20/4","lat":56.787079,"lon":60.630837}]}],"near_urfu":[{"id":1,"building":"ИнЭУ УрФУ (пр. Ленина, 13Б)","category":"Еда и напитки","name":"Жизньмарт","discount":"10% от 350 ₽ по «Профдисконту» (промокод — первые 5 цифр профсоюзной карты)","address":"ул. Антона Валека, 12; пр. Ленина, 2; ул. Сакко и Ванцетти, 61; ул. М. Жукова, 13; ул. Вайнера, 15А","distance":"~350 м – 1,0 км","url":"https://profdiscount.ru/uploads/pdf/2026-08-28/ocd8tHU9CRUUnvotdkc1g4lEhvVPCveYQ7nJ32ED.pdf","coords":[{"address":"ул. Антона Валека, 12","lat":56.840245,"lon":60.593217},{"address":"пр. Ленина, 2","lat":56.835918,"lon":60.58315},{"address":"ул. Сакко и Ванцетти, 61","lat":56.83229,"lon":60.590087},{"address":"ул. М. Жукова, 13","lat":56.841662,"lon":60.58468},{"address":"ул. Вайнера, 15А","lat":56.832161,"lon":60.596633}]},{"id":2,"building":"ИнЭУ УрФУ (пр. Ленина, 13Б)","category":"Еда и напитки","name":"Simple Coffee","discount":"10% по карте ISIC","address":"пр. Ленина, 10","distance":"~650 м (9 мин)","url":"https://www.e1.ru/text/entertainment/2024/02/04/73180757/","coords":[{"address":"пр. Ленина, 10","lat":56.836386,"lon":60.587621}]},{"id":3,"building":"ИнЭУ УрФУ (пр. Ленина, 13Б)","category":"Культура и досуг","name":"МЦИ «Главный проспект»","discount":"Оплата билетов Пушкинской картой (14–22 года)","address":"пр. Ленина, 8","distance":"~280 м (4 мин)","url":"https://xn--80aebkthcskjbkor0k.xn--p1ai/%D0%B1%D0%B8%D0%BB%D0%B5%D1%82-%D0%B2-%D0%B3%D0%BB%D0%B0%D0%B2%D0%BD%D1%8B%D0%B9-%D0%BF%D1%80%D0%BE%D1%81%D0%BF%D0%B5%D0%BA%D1%82%D0%B5-%D0%BC%D0%BE%D0%B6%D0%BD%D0%BE-%D0%BA%D1%83%D0%BF%D0%B8%D1%82/","coords":[{"address":"пр. Ленина, 8","lat":56.836209,"lon":60.586349}]},{"id":4,"building":"ИнЭУ УрФУ (пр. Ленина, 13Б)","category":"Культура и досуг","name":"Пассаж Синема","discount":"10% в будни (очное отделение, 1 билет по 1 студенческому)","address":"ул. Вайнера, 9 (ТЦ «Пассаж»)","distance":"~600 м (8 мин)","url":"https://www.kinoafisha.info/russia/ekt/cinema/8322100/discounts/","coords":[{"address":"ул. Вайнера, 9 (ТЦ «Пассаж»)","lat":56.836542,"lon":60.595671}]},{"id":5,"building":"ИнЭУ УрФУ (пр. Ленина, 13Б)","category":"Культура и досуг","name":"Центр «Эрмитаж-Урал» (ЕМИИ)","discount":"Бесплатно в последнюю среду месяца по студенческому; Пушкинская карта","address":"ул. Вайнера, 11","distance":"~750 м (11 мин)","url":"https://i-z-o.art/visit/tickets/","coords":[{"address":"ул. Вайнера, 11","lat":56.832947,"lon":60.596316}]},{"id":6,"building":"ИнЭУ УрФУ (пр. Ленина, 13Б)","category":"Культура и досуг","name":"Уральский театр эстрады","discount":"Оплата билетов Пушкинской картой","address":"ул. 8 Марта, 15","distance":"~800 м (11 мин)","url":"https://ekb.kudago.com/list/kuda-shodit-v-ekaterinburge-po-pushkinskoj-karte/","coords":[{"address":"ул. 8 Марта, 15","lat":56.835646,"lon":60.599998}]},{"id":7,"building":"ИнЭУ УрФУ (пр. Ленина, 13Б)","category":"Культура и досуг","name":"Свердловский театр драмы","discount":"Оплата билетов Пушкинской картой","address":"Октябрьская пл., 2","distance":"~900 м (13 мин)","url":"https://oblgazeta.ru/culture/art-culture/2025/06/101008/","coords":[{"address":"Октябрьская пл., 2","lat":56.843699,"lon":60.593248}]},{"id":8,"building":"ИнЭУ УрФУ (пр. Ленина, 13Б)","category":"Культура и досуг","name":"Главное здание ЕМИИ","discount":"Бесплатно в последнюю среду месяца по студенческому; Пушкинская карта","address":"ул. Воеводина, 5","distance":"~1,0 км (14 мин)","url":"https://i-z-o.art/visit/tickets/","coords":[{"address":"ул. Воеводина, 5","lat":56.835203,"lon":60.603211}]},{"id":9,"building":"ИнЭУ УрФУ (пр. Ленина, 13Б)","category":"Культура и досуг","name":"Музей Б. Ельцина (Ельцин Центр)","discount":"Экскурсии по вторникам 200 ₽ (вместо 400 ₽) по студенческому; Пушкинская карта","address":"ул. Бориса Ельцина, 3","distance":"~1,1 км (15 мин)","url":"https://yeltsin.ru/affair/sbornaya-ekskursiya-po-cene-vhodnogo-bileta/","coords":[{"address":"ул. Бориса Ельцина, 3","lat":56.844876,"lon":60.591167}]},{"id":10,"building":"ИнЭУ УрФУ (пр. Ленина, 13Б)","category":"Культура и досуг","name":"Водонапорная башня (МИЕ)","discount":"Льготный билет 150 ₽ (вместо 300 ₽) очникам; Пушкинская карта","address":"ул. Горького, 4В","distance":"~1,1 км (15 мин)","url":"https://m-i-e.ru/bileti","coords":[{"address":"ул. Горького, 4В","lat":56.837892,"lon":60.605469}]},{"id":11,"building":"ИнЭУ УрФУ (пр. Ленина, 13Б)","category":"Культура и досуг","name":"Батутный парк «Разгон»","discount":"По средам безлимит 700 ₽ по студенческому на кассе","address":"ул. Малышева, 5 (ТРЦ «Алатырь»)","distance":"~1,1 км (15 мин)","url":"https://www.yapokupayu.ru/blogs/post/kuda-shodit-na-den-studenta-v-ekaterinburge","coords":[{"address":"ул. Малышева, 5 (ТРЦ «Алатырь»)","lat":56.832691,"lon":60.582336}]},{"id":12,"building":"ИнЭУ УрФУ (пр. Ленина, 13Б)","category":"Красота, спорт и услуги","name":"Барбершоп Boy Cut","discount":"Спецусловия для студентов по понедельникам","address":"ул. Сакко и Ванцетти, 64; ул. Февральской Революции, 21","distance":"~700–800 м (10–11 мин)","url":"https://vk.ru/boycut_ekb","coords":[{"address":"ул. Сакко и Ванцетти, 64","lat":56.831717,"lon":60.58949},{"address":"ул. Февральской Революции, 21","lat":56.841988,"lon":60.590007}]},{"id":13,"building":"ИнЭУ УрФУ (пр. Ленина, 13Б)","category":"Красота, спорт и услуги","name":"Оптика «Культура зрения»","discount":"Скидка 25% на медицинские очки студентам","address":"ул. Московская, 4; ул. Хохрякова, 63","distance":"~900 м – 1,0 км","url":"https://cu-vision.orgs.biz/news/12645","coords":[{"address":"ул. Московская, 4","lat":56.839745,"lon":60.580165},{"address":"ул. Хохрякова, 63","lat":56.828808,"lon":60.595007}]},{"id":14,"building":"ИнЭУ УрФУ (пр. Ленина, 13Б)","category":"Красота, спорт и услуги","name":"Spirit. Fitness","discount":"Тарифы «Молодёжный» и «Хит-тариф молодёжный» от 1 700 ₽/мес.","address":"ул. Вайнера, 48","distance":"~1,1 км (15 мин)","url":"https://spiritfit.ru/ekb/abonement/","coords":[{"address":"ул. Вайнера, 48","lat":56.829959,"lon":60.596337}]},{"id":15,"building":"ИнЭУ УрФУ (пр. Ленина, 13Б)","category":"Магазины","name":"Apriori","discount":"10% по карте «Профдисконт»","address":"ул. Малышева, 16","distance":"~100 м (1 мин)","url":"https://profdiscount.ru/uploads/pdf/2026-08-28/ocd8tHU9CRUUnvotdkc1g4lEhvVPCveYQ7nJ32ED.pdf","coords":[{"address":"ул. Малышева, 16","lat":56.832367,"lon":60.588948}]},{"id":16,"building":"ИнЭУ УрФУ (пр. Ленина, 13Б)","category":"Магазины","name":"Luisa Cerano","discount":"10% по карте «Профдисконт»","address":"ул. Малышева, 16","distance":"~100 м (1 мин)","url":"https://profdiscount.ru/uploads/pdf/2026-08-28/ocd8tHU9CRUUnvotdkc1g4lEhvVPCveYQ7nJ32ED.pdf","coords":[{"address":"ул. Малышева, 16","lat":56.832367,"lon":60.588948}]},{"id":17,"building":"ИнЭУ УрФУ (пр. Ленина, 13Б)","category":"Магазины","name":"Обувной дом «Покровский»","discount":"7% по карте «Профдисконт»","address":"ул. Малышева, 16; ул. Вайнера, 9","distance":"~100–600 м","url":"https://profdiscount.ru/uploads/pdf/2026-08-28/ocd8tHU9CRUUnvotdkc1g4lEhvVPCveYQ7nJ32ED.pdf","coords":[{"address":"ул. Малышева, 16","lat":56.832367,"lon":60.588948},{"address":"ул. Вайнера, 9","lat":56.836542,"lon":60.595671}]},{"id":18,"building":"ИнЭУ УрФУ (пр. Ленина, 13Б)","category":"Магазины","name":"Чайная гавань","discount":"10% по карте «Профдисконт»","address":"ул. Сакко и Ванцетти, 46","distance":"~190 м (3 мин)","url":"https://profdiscount.ru/uploads/pdf/2026-08-28/ocd8tHU9CRUUnvotdkc1g4lEhvVPCveYQ7nJ32ED.pdf","coords":[{"address":"ул. Сакко и Ванцетти, 46","lat":56.836142,"lon":60.588}]},{"id":19,"building":"ИнЭУ УрФУ (пр. Ленина, 13Б)","category":"Магазины","name":"Kari","discount":"+8% по промокоду «Профдисконт» + карта Kari","address":"ул. Вайнера, 9; ул. Малышева, 5","distance":"~600 м – 1,1 км","url":"https://profdiscount.ru/uploads/pdf/2026-08-28/ocd8tHU9CRUUnvotdkc1g4lEhvVPCveYQ7nJ32ED.pdf","coords":[{"address":"ул. Вайнера, 9","lat":56.836542,"lon":60.595671},{"address":"ул. Малышева, 5","lat":56.832691,"lon":60.582336}]},{"id":20,"building":"ИнЭУ УрФУ (пр. Ленина, 13Б)","category":"Магазины","name":"РОБЕК","discount":"10% на обувь и сумки с белыми/жёлтыми ценниками по «Профдисконту»","address":"ул. 8 Марта, 10","distance":"~900 м (12 мин)","url":"https://profdiscount.ru/uploads/pdf/2026-08-28/ocd8tHU9CRUUnvotdkc1g4lEhvVPCveYQ7nJ32ED.pdf","coords":[{"address":"ул. 8 Марта, 10","lat":56.833388,"lon":60.599721}]},{"id":21,"building":"ИнЭУ УрФУ (пр. Ленина, 13Б)","category":"Магазины","name":"Кантата","discount":"10% по «Профдисконту» + карта гостя","address":"ул. Малышева, 5 (ТРЦ «Алатырь»)","distance":"~1,1 км (15 мин)","url":"https://profdiscount.ru/uploads/pdf/2026-08-28/ocd8tHU9CRUUnvotdkc1g4lEhvVPCveYQ7nJ32ED.pdf","coords":[{"address":"ул. Малышева, 5 (ТРЦ «Алатырь»)","lat":56.832691,"lon":60.582336}]},{"id":22,"building":"ГУК УрФУ (ул. Мира, 19)","category":"Еда и напитки","name":"Столовые УрФУ","discount":"5% через СКС РФ (кроме 12:00–14:30)","address":"ул. Мира, 19; ул. Софьи Ковалевской, 5","distance":"0–300 м","url":"https://urfu.ru/ru/students/leisure/student-union/","coords":[{"address":"ул. Мира, 19","lat":56.843972,"lon":60.654108},{"address":"ул. Софьи Ковалевской, 5","lat":56.842359,"lon":60.655402}]},{"id":23,"building":"ГУК УрФУ (ул. Мира, 19)","category":"Еда и напитки","name":"Simple Coffee","discount":"10% по карте ISIC","address":"пр. Ленина, 99","distance":"~750 м (10 мин)","url":"https://www.e1.ru/text/entertainment/2024/02/04/73180757/","coords":[{"address":"пр. Ленина, 99","lat":56.843281,"lon":60.64162}]},{"id":24,"building":"ГУК УрФУ (ул. Мира, 19)","category":"Еда и напитки","name":"Дамаск (Аль-шам)","discount":"15% на бизнес-ланч по студенческому","address":"ул. Малышева, 140а","distance":"~800 м (11 мин)","url":"https://www.e1.ru/text/entertainment/2024/02/04/73180757/","coords":[{"address":"ул. Малышева, 140а","lat":56.832886,"lon":60.589725}]},{"id":25,"building":"ГУК УрФУ (ул. Мира, 19)","category":"Еда и напитки","name":"Gna Market Shop","discount":"Акция «1+1» на кофе по студенческому","address":"ул. Малышева, 107/1","distance":"~900 м по прямой","url":"https://www.e1.ru/text/entertainment/2024/02/04/73180757/","coords":[{"address":"ул. Малышева, 107/1","lat":56.839289,"lon":60.640672}]},{"id":26,"building":"ГУК УрФУ (ул. Мира, 19)","category":"Культура и досуг","name":"Библиотека № 19 им. Чехова","discount":"Оплата мероприятий Пушкинской картой","address":"ул. Малышева, 128","distance":"~750 м (10 мин)","url":"https://tickets.vk.ru/ekaterinburg/place/biblioteka-no19-46620","coords":[{"address":"ул. Малышева, 128","lat":56.839305,"lon":60.647363}]},{"id":27,"building":"ГУК УрФУ (ул. Мира, 19)","category":"Культура и досуг","name":"ЕКБ КВЕСТ","discount":"Скидка 500 ₽ студентам на любой квест или перформанс","address":"ул. Первомайская, 76","distance":"~900 м по прямой","url":"https://mamado.su/yekaterinburg/e/studentam-i-skolnikam-500-rublei-na-liuboi-kvest-id711","coords":[{"address":"ул. Первомайская, 76","lat":56.844575,"lon":60.639849}]},{"id":28,"building":"ГУК УрФУ (ул. Мира, 19)","category":"Красота, спорт и услуги","name":"Бассейн «Университетский» УрФУ","discount":"Льготный тариф на свободное плавание студентам УрФУ","address":"ул. С. Набойченко, 14а","distance":"~850 м по прямой","url":"https://sport.urfu.ru/activity/sportivnye-sooruzhenija/bassein-universitetskii/","coords":[{"address":"ул. С. Набойченко, 14а","lat":56.839331,"lon":60.655469}]},{"id":29,"building":"ГУК УрФУ (ул. Мира, 19)","category":"Красота, спорт и услуги","name":"ИНВИТРО","discount":"20% на лабораторные исследования по промокоду Профдисконта","address":"ул. Мира, 47/6","distance":"~1,0 км по прямой","url":"https://profdiscount.ru/company/invitro-medicinskaia-kompaniia-13","coords":[{"address":"ул. Мира, 47/6","lat":56.831967,"lon":60.657698}]},{"id":30,"building":"ГУК УрФУ (ул. Мира, 19)","category":"Красота, спорт и услуги","name":"Барбершоп «Связи»","discount":"Вт–чт 12:00–17:00 стрижка от 800 ₽ по студенческому очного отделения","address":"ул. Комсомольская, 67","distance":"~1,1 км по прямой","url":"https://svyazi.pro/skidka-dlya-studentov","coords":[{"address":"ул. Комсомольская, 67","lat":56.837016,"lon":60.66182}]},{"id":31,"building":"ГУК УрФУ (ул. Мира, 19)","category":"Красота, спорт и услуги","name":"Лаборатория «Хеликс»","discount":"15% на анализы по штрихкоду Профдисконта","address":"ул. Комсомольская, 67","distance":"~1,1 км по прямой","url":"https://profdiscount.ru/company/helix-laboratornaia-sluzba","coords":[{"address":"ул. Комсомольская, 67","lat":56.837016,"lon":60.66182}]},{"id":32,"building":"ГУК УрФУ (ул. Мира, 19)","category":"Магазины","name":"Монетка","discount":"15% от 1 000 ₽ по штрихкоду Профдисконта (на белые ценники, до 30.11.2026)","address":"ул. Блюхера, 47","distance":"~1,0 км по прямой","url":"https://profdiscount.ru/company/monetka-set-magazinov","coords":[{"address":"ул. Блюхера, 47","lat":56.85417,"lon":60.645386}]},{"id":33,"building":"Бизнес-школа ИнЭУ (ул. Гоголя, 25)","category":"Еда и напитки","name":"Simple Coffee","discount":"10% на напитки по карте ISIC","address":"ул. Малышева, 60; ул. Гоголя, 2; ул. 8 Марта, 32","distance":"~250–950 м по прямой","url":"https://simplecoffee.ru/static/docs/offers-rules.pdf","coords":[{"address":"ул. Малышева, 60","lat":56.83484,"lon":60.608749},{"address":"ул. Гоголя, 2","lat":56.831567,"lon":60.610584},{"address":"ул. 8 Марта, 32","lat":56.83017,"lon":60.600859}]},{"id":34,"building":"Бизнес-школа ИнЭУ (ул. Гоголя, 25)","category":"Еда и напитки","name":"Кофейня «МКС»","discount":"20% на кофе и еду по студенческому","address":"ул. Белинского, 30","distance":"~300 м (~400 м пешком)","url":"https://www.e1.ru/text/entertainment/2024/02/04/73180757/","coords":[{"address":"ул. Белинского, 30","lat":56.833041,"lon":60.614327}]},{"id":35,"building":"Бизнес-школа ИнЭУ (ул. Гоголя, 25)","category":"Еда и напитки","name":"Para Coffee","discount":"30% студентам по будням 08:00–18:00 по студенческому","address":"пр. Ленина, 48","distance":"~800 м (~1,0 км пешком)","url":"https://www.e1.ru/text/entertainment/2024/02/04/73180757/","coords":[{"address":"пр. Ленина, 48","lat":56.839674,"lon":60.619}]},{"id":36,"building":"Бизнес-школа ИнЭУ (ул. Гоголя, 25)","category":"Еда и напитки","name":"Coffee me","discount":"15% по студенческому билету","address":"пр. Ленина, 36","distance":"~850 м (~1,0 км пешком)","url":"https://www.e1.ru/text/entertainment/2024/02/04/73180757/","coords":[{"address":"пр. Ленина, 36","lat":56.836475,"lon":60.583917}]},{"id":37,"building":"Бизнес-школа ИнЭУ (ул. Гоголя, 25)","category":"Еда и напитки","name":"Кафе «Скороед»","discount":"15% на всё меню по студенческому","address":"пр. Ленина, 53","distance":"~950 м (~1,1 км пешком)","url":"https://www.groza.media/posts/skidki-dlya-studentov-v-ekaterinburge","coords":[{"address":"пр. Ленина, 53","lat":56.840862,"lon":60.617827}]},{"id":38,"building":"Бизнес-школа ИнЭУ (ул. Гоголя, 25)","category":"Культура и досуг","name":"Смотровая БЦ «Высоцкий» и Музей Высоцкого","discount":"Смотровая 500 ₽ (вместо 600 ₽), музей 100 ₽ (вместо 300 ₽) по студенческому","address":"ул. Малышева, 51","distance":"~350 м (550 м пешком)","url":"https://otellait.ru/gid/smotrovaya-vysotsky/","coords":[{"address":"ул. Малышева, 51","lat":56.836106,"lon":60.614604}]},{"id":39,"building":"Бизнес-школа ИнЭУ (ул. Гоголя, 25)","category":"Культура и досуг","name":"Дом Поклевских-Козелл (СОКМ)","discount":"Бесплатно в последнюю среду месяца (очное отделение), льготный билет, Пушкинская карта","address":"ул. Малышева, 46","distance":"~350 м (~450 м пешком)","url":"https://uole-museum.ru/pushkinskaya-karta-rod/pushkinskaya-karta/","coords":[{"address":"ул. Малышева, 46","lat":56.834035,"lon":60.602144}]},{"id":40,"building":"Бизнес-школа ИнЭУ (ул. Гоголя, 25)","category":"Культура и досуг","name":"Музей наивного искусства (ЕМИИ)","discount":"Льготный билет 100 ₽ (вместо 200 ₽), Пушкинская карта","address":"ул. Розы Люксембург, 18","distance":"~450 м (~550 м пешком)","url":"https://globalcity.info/article/14/04/2026/70986","coords":[{"address":"ул. Розы Люксембург, 18","lat":56.833478,"lon":60.61204}]},{"id":41,"building":"Бизнес-школа ИнЭУ (ул. Гоголя, 25)","category":"Культура и досуг","name":"Музей природы Урала","discount":"Студенческий билет 200 ₽ (вместо 400 ₽), Пушкинская карта","address":"ул. Горького, 4","distance":"~550 м (~750 м пешком)","url":"https://uole-museum.ru/museums/muzej-prirody-urala/","coords":[{"address":"ул. Горького, 4","lat":56.837276,"lon":60.605576}]},{"id":42,"building":"Бизнес-школа ИнЭУ (ул. Гоголя, 25)","category":"Культура и досуг","name":"Музей архитектуры и дизайна УрГАХУ","discount":"Оплата выставок по Пушкинской карте и льготные билеты","address":"ул. Горького, 4а","distance":"~550 м (~750 м пешком)","url":"https://museumarch.ru/vystavki/tpost/or2bovz8t1-vasilii-kandinskii-tsvetozvuki","coords":[{"address":"ул. Горького, 4а","lat":56.835907,"lon":60.605652}]},{"id":43,"building":"Бизнес-школа ИнЭУ (ул. Гоголя, 25)","category":"Культура и досуг","name":"Водонапорная башня (МИЕ)","discount":"Студенческий билет 150 ₽ (вместо 300 ₽), Пушкинская карта","address":"ул. Горького, 4в","distance":"~600 м (~800 м пешком)","url":"https://globalcity.info/article/14/04/2026/70986","coords":[{"address":"ул. Горького, 4в","lat":56.837892,"lon":60.605469}]},{"id":44,"building":"Бизнес-школа ИнЭУ (ул. Гоголя, 25)","category":"Культура и досуг","name":"Главное здание ЕМИИ","discount":"Льготный билет 200 ₽ (вместо 400 ₽), Пушкинская карта","address":"ул. Воеводина, 5","distance":"~650 м (850 м пешком)","url":"https://i-z-o.art/visit/tickets/","coords":[{"address":"ул. Воеводина, 5","lat":56.835203,"lon":60.603211}]},{"id":45,"building":"Бизнес-школа ИнЭУ (ул. Гоголя, 25)","category":"Культура и досуг","name":"Музей истории камнерезного искусства","discount":"Льготный билет 200 ₽, Пушкинская карта","address":"пр. Ленина, 37","distance":"~750 м (900 м пешком)","url":"https://mikji.ru/posetitelyam/bilety-lgoty-besplatnye-dni/","coords":[{"address":"пр. Ленина, 37","lat":56.839113,"lon":60.607003}]},{"id":46,"building":"Бизнес-школа ИнЭУ (ул. Гоголя, 25)","category":"Культура и досуг","name":"Креативный кластер «Л52» (МИЕ)","discount":"Льготные билеты от 50–150 ₽, Пушкинская карта","address":"пр. Ленина, 52","distance":"~850 м (~1,0 км пешком)","url":"https://m-i-e.ru/pushkinkarta","coords":[{"address":"пр. Ленина, 52","lat":56.839877,"lon":60.625053}]},{"id":47,"building":"Бизнес-школа ИнЭУ (ул. Гоголя, 25)","category":"Культура и досуг","name":"Свердловский театр музкомедии","discount":"Покупка билетов по Пушкинской карте","address":"пр. Ленина, 47","distance":"~900 м (1,2 км пешком)","url":"https://www.muzkom.net/boxoffice/pushkinskayakarta","coords":[{"address":"пр. Ленина, 47","lat":56.839981,"lon":60.614029}]},{"id":48,"building":"Бизнес-школа ИнЭУ (ул. Гоголя, 25)","category":"Культура и досуг","name":"Театр «Урал Опера Балет»","discount":"Покупка билетов по Пушкинской карте","address":"пр. Ленина, 46а","distance":"~900 м (~1,2 км пешком)","url":"https://uralopera.ru/visitors/pushka","coords":[{"address":"пр. Ленина, 46а","lat":56.838799,"lon":60.616629}]},{"id":49,"building":"Бизнес-школа ИнЭУ (ул. Гоголя, 25)","category":"Культура и досуг","name":"Центр «Эрмитаж-Урал» (ЕМИИ)","discount":"Льготные билеты и Пушкинская карта","address":"ул. Вайнера, 11","distance":"~1,0 км по прямой","url":"https://i-z-o.art/visit/buy-tickets/","coords":[{"address":"ул. Вайнера, 11","lat":56.832947,"lon":60.596316}]},{"id":50,"building":"Бизнес-школа ИнЭУ (ул. Гоголя, 25)","category":"Культура и досуг","name":"Пассаж Синема","discount":"10% в будни по студенческому","address":"ул. Вайнера, 9","distance":"~1,0 км по прямой","url":"https://www.e1.ru/text/entertainment/2024/02/04/73180757/","coords":[{"address":"ул. Вайнера, 9","lat":56.836542,"lon":60.595671}]},{"id":51,"building":"Бизнес-школа ИнЭУ (ул. Гоголя, 25)","category":"Красота, спорт и услуги","name":"Автошкола «Форвард»","discount":"Скидка на обучение по студенческому","address":"ул. Энгельса, 36","distance":"~200 м (~250 м пешком)","url":"https://forward96.ru/about/","coords":[{"address":"ул. Энгельса, 36","lat":56.833881,"lon":60.621134}]},{"id":52,"building":"Бизнес-школа ИнЭУ (ул. Гоголя, 25)","category":"Красота, спорт и услуги","name":"Фитнес-клуб «Fitness Art»","discount":"Студенческая карта со скидкой до 40%","address":"ул. Малышева, 53 (ТЦ «Антей»)","distance":"~300 м (~400 м пешком)","url":"https://yandex.ru/maps/org/fitness_art/1058284665/","coords":[{"address":"ул. Малышева, 53 (ТЦ «Антей»)","lat":56.836288,"lon":60.615646}]},{"id":53,"building":"Бизнес-школа ИнЭУ (ул. Гоголя, 25)","category":"Красота, спорт и услуги","name":"Студия танца «Skypole»","discount":"15% на дневной и универсальный абонементы по студенческому","address":"пр. Ленина, 49","distance":"~800 м (~1,0 км пешком)","url":"https://sky-pole.ru/","coords":[{"address":"пр. Ленина, 49","lat":56.840123,"lon":60.614561}]},{"id":54,"building":"Бизнес-школа ИнЭУ (ул. Гоголя, 25)","category":"Магазины","name":"Читай-город","discount":"Партнёр программы «Профдисконт»","address":"пр. Ленина, 49; ул. Вайнера, 12","distance":"~800 м – 1,0 км","url":"https://vk.ru/wall-82840825_408675","coords":[{"address":"пр. Ленина, 49","lat":56.840123,"lon":60.614561},{"address":"ул. Вайнера, 12","lat":56.835869,"lon":60.594663}]},{"id":55,"building":"Бизнес-школа ИнЭУ (ул. Гоголя, 25)","category":"Магазины","name":"РИВ ГОШ","discount":"30% по карте «Профдисконт»","address":"ул. 8 Марта, 46 (ТРЦ «Гринвич»)","distance":"~1,1–1,2 км по прямой","url":"https://m.vk.ru/wall-82840825_435579","coords":[{"address":"ул. 8 Марта, 46 (ТРЦ «Гринвич»)","lat":56.828978,"lon":60.59963}]},{"id":56,"building":"Отделения ИнЭУ (ул. Чапаева, 16 и 20)","category":"Еда и напитки","name":"Жизньмарт","discount":"10% от 350 ₽ по карте «Профдисконт»","address":"ул. Большакова, 66; ул. 8 Марта, 86; ул. Степана Разина, 23","distance":"~450–850 м (6–11 мин)","url":"https://profdiscount.ru/uploads/pdf/2026-08-28/ocd8tHU9CRUUnvotdkc1g4lEhvVPCveYQ7nJ32ED.pdf","coords":[{"address":"ул. Большакова, 66","lat":56.819614,"lon":60.616932},{"address":"ул. 8 Марта, 86","lat":56.816858,"lon":60.606533},{"address":"ул. Степана Разина, 23","lat":56.821799,"lon":60.609802}]},{"id":57,"building":"Отделения ИнЭУ (ул. Чапаева, 16 и 20)","category":"Культура и досуг","name":"Дом-музей П. П. Бажова","discount":"Льготный билет 200 ₽ (вместо 300 ₽), Пушкинская карта","address":"ул. Чапаева, 11","distance":"~130 м (2 мин)","url":"https://ompural.ru/activities/novosti/po-pushkinskoy-karte-mozhno-posetit-muzei-literaturnogo-kvartala","coords":[{"address":"ул. Чапаева, 11","lat":56.818348,"lon":60.613407}]},{"id":58,"building":"Отделения ИнЭУ (ул. Чапаева, 16 и 20)","category":"Культура и досуг","name":"Центр традиционной народной культуры Среднего Урала","discount":"Льготный билет 100 ₽ (вместо 150 ₽), Пушкинская карта","address":"ул. Чапаева, 10","distance":"~450 м (6 мин)","url":"https://uraltradicia.ru/vystavki/","coords":[{"address":"ул. Чапаева, 10","lat":56.821063,"lon":60.611699}]},{"id":59,"building":"Отделения ИнЭУ (ул. Чапаева, 16 и 20)","category":"Культура и досуг","name":"Точка Квестов","discount":"20% с пн по пт по студенческому хотя бы у одного игрока","address":"ул. Чапаева, 14/7","distance":"~450 м (6 мин)","url":"https://tochka-kvestov.ru/promotions/skidka-studentam","coords":[{"address":"ул. Чапаева, 14/7","lat":56.818863,"lon":60.60959}]},{"id":60,"building":"Отделения ИнЭУ (ул. Чапаева, 16 и 20)","category":"Культура и досуг","name":"Уральский игровой клуб","discount":"20% по студенческому от тарифа 3 ₽/мин или фикс 350 ₽ в «день студента»","address":"ул. 8 Марта, 95","distance":"~600 м (9 мин)","url":"https://vk.ru/topic-223017051_53843063","coords":[{"address":"ул. 8 Марта, 95","lat":56.81486,"lon":60.60813}]},{"id":61,"building":"Отделения ИнЭУ (ул. Чапаева, 16 и 20)","category":"Красота, спорт и услуги","name":"Барбершоп «МУЖИКИ ПРО»","discount":"«Стрижка студента» 700–1 290 ₽ (вместо 750–1 490 ₽) по студенческому","address":"ул. Большакова, 75","distance":"~280 м (4 мин)","url":"https://muzhiki.pro/uslugi/","coords":[{"address":"ул. Большакова, 75","lat":56.817982,"lon":60.611172}]},{"id":62,"building":"Отделения ИнЭУ (ул. Чапаева, 16 и 20)","category":"Красота, спорт и услуги","name":"ШиномонтажЕкб","discount":"10% на услуги по карте «Профдисконт»","address":"ул. Большакова, 49","distance":"~450 м (6 мин)","url":"https://profdiscount.ru/uploads/pdf/2026-08-28/ocd8tHU9CRUUnvotdkc1g4lEhvVPCveYQ7nJ32ED.pdf","coords":[{"address":"ул. Большакова, 49","lat":56.819994,"lon":60.6258}]},{"id":63,"building":"Отделения ИнЭУ (ул. Чапаева, 16 и 20)","category":"Магазины","name":"Belwest","discount":"+3% дополнительно по карте «Профдисконт» (суммируется с акциями)","address":"ул. 8 Марта, 110","distance":"~750 м (11 мин)","url":"https://profdiscount.ru/uploads/pdf/2026-08-28/ocd8tHU9CRUUnvotdkc1g4lEhvVPCveYQ7nJ32ED.pdf","coords":[{"address":"ул. 8 Марта, 110","lat":56.81371,"lon":60.607747}]},{"id":64,"building":"Новокольцовский кампус УрФУ","category":"Еда и напитки","name":"Столовая УрФУ в Новокольцовском","discount":"5% через СКС РФ (кроме 12:00–14:30)","address":"ул. Универсиады, 7","distance":"Внутри кампуса","url":"https://m.vk.ru/@upish_urfu-vse-o-profsouze-pamitka","coords":[{"address":"ул. Универсиады, 7","lat":56.770575,"lon":60.757915}]},{"id":65,"building":"Новокольцовский кампус УрФУ","category":"Культура и досуг","name":"МТС Live Холл (Екатеринбург-ЭКСПО)","discount":"Оплата билетов Пушкинской картой на мероприятия из спецподборки","address":"Экспо-бульвар, 2","distance":"~500 м","url":"https://live.mts.ru/ekaterinburg/collections/pushkin_card/11-15","coords":[{"address":"Экспо-бульвар, 2","lat":56.766262,"lon":60.758208}]},{"id":66,"building":"Новокольцовский кампус УрФУ","category":"Красота, спорт и услуги","name":"Дворец водных видов спорта (ДВВС)","discount":"Льготный тариф для очников: 450 ₽/час в будни 07:00–15:00, 470 ₽/час в выходные 13:00–16:00","address":"ул. Универсиады, стр. 11","distance":"~400 м","url":"https://xn--b1aae8c.xn--p1ai/pay-services/to-clients","coords":[{"address":"ул. Универсиады, стр. 11","lat":56.770625,"lon":60.767425}]},{"id":67,"building":"ИнЭУ УрФУ (пр. Ленина, 13Б)","category":"Магазины","name":"Вкусный краб (морепродукты)","discount":"5% по карте «Профдисконт»","address":"ул. Радищева, 6а","distance":"~650 м (9 мин)","url":null,"coords":[{"address":"ул. Радищева, 6а","lat":56.831514,"lon":60.598594}]},{"id":68,"building":"ИнЭУ УрФУ (пр. Ленина, 13Б)","category":"Магазины","name":"Brastyling","discount":"10% по карте «Профдисконт»","address":"ул. Вайнера, 19","distance":"~750 м (10 мин)","url":null,"coords":[{"address":"ул. Вайнера, 19","lat":56.831556,"lon":60.597002}]},{"id":69,"building":"ИнЭУ УрФУ (пр. Ленина, 13Б)","category":"Красота, спорт и услуги","name":"F-MOTORS (автосервис)","discount":"7% и бесплатная диагностика АКПП/ДВС по карте «Профдисконт»","address":"ул. Чернышевского, 5","distance":"~750 м (10 мин)","url":null,"coords":[{"address":"ул. Чернышевского, 5","lat":56.832589,"lon":60.601945}]},{"id":70,"building":"ГУК УрФУ (ул. Мира, 19)","category":"Еда и напитки","name":"Пышка Малышка (пекарня)","discount":"7% по карте «Профдисконт»","address":"ул. Комсомольская, 53","distance":"~900 м (12 мин)","url":null,"coords":[{"address":"ул. Комсомольская, 53","lat":56.841674,"lon":60.659827}]},{"id":71,"building":"Бизнес-школа ИнЭУ (ул. Гоголя, 25)","category":"Магазины","name":"Кантата","discount":"10% по карте «Профдисконт» и карте гостя Кантаты","address":"ул. Энгельса, 36/529","distance":"~200 м (3 мин)","url":null,"coords":[{"address":"ул. Энгельса, 36/529","lat":56.834547,"lon":60.624705}]},{"id":72,"building":"Бизнес-школа ИнЭУ (ул. Гоголя, 25)","category":"Магазины","name":"Да Ча (китайский чай)","discount":"11% по карте «Профдисконт»","address":"ул. Малышева, 56","distance":"~300 м (4 мин)","url":null,"coords":[{"address":"ул. Малышева, 56","lat":56.834609,"lon":60.606634}]},{"id":73,"building":"Бизнес-школа ИнЭУ (ул. Гоголя, 25)","category":"Красота, спорт и услуги","name":"F-MOTORS (автосервис)","discount":"7% и бесплатная диагностика АКПП/ДВС по карте «Профдисконт»","address":"ул. Чернышевского, 5","distance":"~700 м (9 мин)","url":null,"coords":[{"address":"ул. Чернышевского, 5","lat":56.832589,"lon":60.601945}]},{"id":74,"building":"Бизнес-школа ИнЭУ (ул. Гоголя, 25)","category":"Магазины","name":"Вкусный краб (морепродукты)","discount":"5% по карте «Профдисконт»","address":"ул. Радищева, 6а","distance":"~900 м (12 мин)","url":null,"coords":[{"address":"ул. Радищева, 6а","lat":56.831514,"lon":60.598594}]},{"id":75,"building":"Бизнес-школа ИнЭУ (ул. Гоголя, 25)","category":"Магазины","name":"Brastyling","discount":"10% по карте «Профдисконт»","address":"ул. Вайнера, 19","distance":"~900 м (12 мин)","url":null,"coords":[{"address":"ул. Вайнера, 19","lat":56.831556,"lon":60.597002}]}]};</script>
+  <script>
+    (function () {
+      const EKB_CENTER = [56.8389, 60.6057];
+      const DEFAULT_ZOOM = 12;
+
+      const CATEGORY_META = {
+        "Еда и напитки": {
+          emoji: "🍔",
+          color: "#F97316",
+          preset: "islands#orangeCircleDotIcon"
+        },
+        "Магазины": {
+          emoji: "🛍",
+          color: "#2563EB",
+          preset: "islands#blueCircleDotIcon"
+        },
+        "Красота, спорт и услуги": {
+          emoji: "✨",
+          color: "#9333EA",
+          preset: "islands#violetCircleDotIcon"
+        },
+        "Культура и досуг": {
+          emoji: "🎭",
+          color: "#16A34A",
+          preset: "islands#darkGreenCircleDotIcon"
+        }
+      };
+
+      const FALLBACK_META = {
+        emoji: "📍",
+        color: "#475569",
+        preset: "islands#grayCircleDotIcon"
+      };
+
+      const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+      if (tg) {
+        try {
+          tg.ready();
+          tg.expand();
+        } catch (err) {
+          console.warn("Telegram WebApp init warning:", err);
+        }
+      }
+
+      const searchInput = document.getElementById("search-input");
+      const clearBtn = document.getElementById("clear-btn");
+      const countPill = document.getElementById("count-pill");
+      const chipsContainer = document.getElementById("chips-container");
+      const locateBtn = document.getElementById("locate-btn");
+      const sheetBackdrop = document.getElementById("sheet-backdrop");
+      const bottomSheet = document.getElementById("bottom-sheet");
+      const sheetBody = document.getElementById("sheet-body");
+      const sheetClose = document.getElementById("sheet-close");
+      const toastEl = document.getElementById("toast");
+      const errorBanner = document.getElementById("error-banner");
+      const errorText = document.getElementById("error-text");
+
+      let map = null;
+      let clusterer = null;
+      let userPlacemark = null;
+      let allPoints = [];
+      let activeCategory = "ALL";
+      let searchQuery = "";
+      let toastTimer = null;
+
+      function escapeHtml(str) {
+        return String(str || "")
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;")
+          .replace(/'/g, "&#39;");
+      }
+
+      function showToast(message) {
+        toastEl.textContent = message;
+        toastEl.classList.add("show");
+        if (toastTimer) clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => toastEl.classList.remove("show"), 2800);
+      }
+
+      function showFatalError(message) {
+        errorText.innerHTML = message;
+        errorBanner.classList.add("visible");
+      }
+
+      function openRouteLink(url) {
+        if (tg && typeof tg.openLink === "function") {
+          tg.openLink(url);
+        } else {
+          window.open(url, "_blank", "noopener,noreferrer");
+        }
+      }
+
+      function closeSheet() {
+        bottomSheet.classList.remove("open");
+        sheetBackdrop.classList.remove("open");
+      }
+
+      function renderPlaceCardHtml(point) {
+        const meta = CATEGORY_META[point.category] || FALLBACK_META;
+        const routeUrl = `https://yandex.ru/maps/?rtext=~${encodeURIComponent(point.lat + "," + point.lon)}&rtt=mt`;
+        const extraLines = [];
+        if (point.district) {
+          extraLines.push(`<div class="meta-line"><span>🏙</span><span>Район: <strong>${escapeHtml(point.district)}</strong></span></div>`);
+        }
+        if (point.building) {
+          const distPart = point.distance ? ` (${escapeHtml(point.distance)})` : "";
+          extraLines.push(`<div class="meta-line"><span>🎓</span><span>Рядом с: <strong>${escapeHtml(point.building)}</strong>${distPart}</span></div>`);
+        }
+
+        return `
+          <article class="place-card">
+            <span class="cat-badge" style="background:${meta.color};">${meta.emoji} ${escapeHtml(point.category)}</span>
+            <h2 class="place-title">${escapeHtml(point.name)}</h2>
+            <div class="discount-box">🏷 ${escapeHtml(point.discount)}</div>
+            <div class="meta-line"><span>📌</span><span>${escapeHtml(point.address)}</span></div>
+            ${extraLines.join("")}
+            <button class="route-btn" type="button" data-route-url="${escapeHtml(routeUrl)}">
+              📍 Построить маршрут в Яндекс Картах
+            </button>
+          </article>
+        `;
+      }
+
+      function openSheetForPoints(points) {
+        if (!points || !points.length) return;
+        const headerHtml = points.length > 1
+          ? `<div class="cluster-header">По этому адресу найдено заведений: ${points.length}</div>`
+          : "";
+        sheetBody.innerHTML = headerHtml + points.map(renderPlaceCardHtml).join("");
+        sheetBody.scrollTop = 0;
+
+        sheetBody.querySelectorAll("[data-route-url]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const url = btn.getAttribute("data-route-url");
+            if (url) openRouteLink(url);
+          });
+        });
+
+        sheetBackdrop.classList.add("open");
+        bottomSheet.classList.add("open");
+      }
+
+      function buildPointsFromData(data) {
+        const dedup = new Map();
+
+        function ingest(entries, sourceType) {
+          for (const entry of entries || []) {
+            const coords = Array.isArray(entry.coords) ? entry.coords : [];
+            if (!coords.length) continue;
+
+            for (const pt of coords) {
+              if (typeof pt.lat !== "number" || typeof pt.lon !== "number") continue;
+              const nameNorm = (entry.name || "").trim().toLowerCase();
+              const key = `${nameNorm}|${pt.lat.toFixed(5)}|${pt.lon.toFixed(5)}`;
+
+              if (!dedup.has(key)) {
+                dedup.set(key, {
+                  name: entry.name || "",
+                  category: entry.category || "",
+                  discount: entry.discount || "",
+                  address: pt.address || entry.address || "",
+                  lat: pt.lat,
+                  lon: pt.lon,
+                  district: sourceType === "by_district" ? (entry.district || "") : "",
+                  building: sourceType === "near_urfu" ? (entry.building || "") : "",
+                  distance: sourceType === "near_urfu" ? (entry.distance || "") : ""
+                });
+              } else {
+                const existing = dedup.get(key);
+                if (!existing.district && sourceType === "by_district") {
+                  existing.district = entry.district || "";
+                }
+                if (!existing.building && sourceType === "near_urfu") {
+                  existing.building = entry.building || "";
+                  existing.distance = entry.distance || "";
+                }
+              }
+            }
+          }
+        }
+
+        ingest(data.by_district, "by_district");
+        ingest(data.near_urfu, "near_urfu");
+        return Array.from(dedup.values());
+      }
+
+      function renderCategoryChips(points) {
+        const categories = [];
+        const knownOrder = Object.keys(CATEGORY_META);
+        const presentSet = new Set(points.map((p) => p.category).filter(Boolean));
+
+        for (const cat of knownOrder) {
+          if (presentSet.has(cat)) categories.push(cat);
+        }
+        for (const cat of presentSet) {
+          if (!categories.includes(cat)) categories.push(cat);
+        }
+
+        const chips = [
+          { key: "ALL", label: "Все", emoji: "🗺", color: "#475569" },
+          ...categories.map((cat) => {
+            const meta = CATEGORY_META[cat] || FALLBACK_META;
+            return { key: cat, label: cat, emoji: meta.emoji, color: meta.color };
+          })
+        ];
+
+        chipsContainer.innerHTML = "";
+        for (const ch of chips) {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "chip" + (activeCategory === ch.key ? " active" : "");
+          btn.dataset.category = ch.key;
+          btn.innerHTML = ch.key === "ALL"
+            ? `${ch.emoji} ${escapeHtml(ch.label)}`
+            : `<span class="chip-dot" style="background:${ch.color};"></span>${ch.emoji} ${escapeHtml(ch.label)}`;
+          btn.addEventListener("click", () => {
+            activeCategory = ch.key;
+            chipsContainer.querySelectorAll(".chip").forEach((el) => {
+              el.classList.toggle("active", el.dataset.category === activeCategory);
+            });
+            applyFilters();
+          });
+          chipsContainer.appendChild(btn);
+        }
+      }
+
+      function applyFilters() {
+        if (!clusterer) return;
+
+        const q = searchQuery.trim().toLowerCase();
+        const filtered = allPoints.filter((pt) => {
+          if (activeCategory !== "ALL" && pt.category !== activeCategory) return false;
+          if (!q) return true;
+          return (
+            pt.name.toLowerCase().includes(q) ||
+            pt.address.toLowerCase().includes(q)
+          );
+        });
+
+        clusterer.removeAll();
+
+        const placemarks = filtered.map((pt) => {
+          const meta = CATEGORY_META[pt.category] || FALLBACK_META;
+          const pm = new ymaps.Placemark(
+            [pt.lat, pt.lon],
+            {
+              hintContent: pt.name,
+              pointData: pt
+            },
+            {
+              preset: meta.preset,
+              openBalloonOnClick: false
+            }
+          );
+          pm.events.add("click", () => {
+            openSheetForPoints([pt]);
+          });
+          return pm;
+        });
+
+        clusterer.add(placemarks);
+        countPill.textContent = `${filtered.length}`;
+      }
+
+      function setUserLocation(lat, lon) {
+        if (!map) return;
+        if (!userPlacemark) {
+          userPlacemark = new ymaps.Placemark(
+            [lat, lon],
+            { hintContent: "Вы здесь" },
+            { preset: "islands#redCircleDotIcon" }
+          );
+          map.geoObjects.add(userPlacemark);
+        } else {
+          userPlacemark.geometry.setCoordinates([lat, lon]);
+        }
+        map.setCenter([lat, lon], 15, { duration: 300 });
+      }
+
+      function locateUser() {
+        if (!map) return;
+        locateBtn.classList.add("loading");
+
+        const fallbackYmapsGeo = () => {
+          if (typeof ymaps === "undefined" || !ymaps.geolocation) {
+            locateBtn.classList.remove("loading");
+            showToast("Геолокация недоступна");
+            return;
+          }
+          ymaps.geolocation.get({ provider: "auto", mapStateAutoApply: false })
+            .then((res) => {
+              const coords = res.geoObjects.position;
+              locateBtn.classList.remove("loading");
+              if (coords && coords.length === 2) {
+                setUserLocation(coords[0], coords[1]);
+              } else {
+                showToast("Не удалось определить местоположение");
+              }
+            })
+            .catch(() => {
+              locateBtn.classList.remove("loading");
+              showToast("Разрешите доступ к геолокации в настройках");
+            });
+        };
+
+        if ("geolocation" in navigator) {
+          navigator.geolocation.getCurrentPosition(
+            (pos) => {
+              locateBtn.classList.remove("loading");
+              setUserLocation(pos.coords.latitude, pos.coords.longitude);
+            },
+            () => fallbackYmapsGeo(),
+            { enableHighAccuracy: true, timeout: 7000, maximumAge: 30000 }
+          );
+        } else {
+          fallbackYmapsGeo();
+        }
+      }
+
+      searchInput.addEventListener("input", () => {
+        searchQuery = searchInput.value;
+        clearBtn.classList.toggle("visible", searchQuery.length > 0);
+        applyFilters();
+      });
+
+      clearBtn.addEventListener("click", () => {
+        searchQuery = "";
+        searchInput.value = "";
+        clearBtn.classList.remove("visible");
+        applyFilters();
+      });
+
+      locateBtn.addEventListener("click", locateUser);
+      sheetClose.addEventListener("click", closeSheet);
+      sheetBackdrop.addEventListener("click", closeSheet);
+
+      if (typeof ymaps === "undefined") {
+        showFatalError("Не удалось загрузить Яндекс Карты. Проверьте API-ключ <code>YANDEX_MAPS_API_KEY</code> в файле <code>.env</code> и подключение к интернету.");
+        return;
+      }
+
+      ymaps.ready(async () => {
+        try {
+          map = new ymaps.Map(
+            "map",
+            {
+              center: EKB_CENTER,
+              zoom: DEFAULT_ZOOM,
+              controls: ["zoomControl"]
+            },
+            {
+              suppressMapOpenBlock: true
+            }
+          );
+
+          clusterer = new ymaps.Clusterer({
+            preset: "islands#invertedBlueClusterIcons",
+            groupByCoordinates: false,
+            clusterDisableClickZoom: false,
+            clusterHideIconOnBalloonOpen: false,
+            geoObjectHideIconOnBalloonOpen: false,
+            clusterOpenBalloonOnClick: false
+          });
+
+          clusterer.events.add("click", (e) => {
+            const target = e.get("target");
+            if (!target || typeof target.getGeoObjects !== "function") return;
+            const geoObjects = target.getGeoObjects();
+            if (!geoObjects.length) return;
+
+            const firstCoords = geoObjects[0].geometry.getCoordinates();
+            const samePoint = geoObjects.every((go) => {
+              const c = go.geometry.getCoordinates();
+              return Math.abs(c[0] - firstCoords[0]) < 1e-5 && Math.abs(c[1] - firstCoords[1]) < 1e-5;
+            });
+
+            if (samePoint) {
+              const pts = geoObjects.map((go) => go.properties.get("pointData")).filter(Boolean);
+              openSheetForPoints(pts);
+            }
+          });
+
+          map.geoObjects.add(clusterer);
+
+          let data = window.DISCOUNTS_DATA;
+          if (!data || typeof data !== "object") {
+            const resp = await fetch("/data/discounts.json", { cache: "no-cache" });
+            if (!resp.ok) {
+              throw new Error(`HTTP ${resp.status}`);
+            }
+            data = await resp.json();
+          }
+          allPoints = buildPointsFromData(data);
+          renderCategoryChips(allPoints);
+          applyFilters();
+        } catch (err) {
+          console.error(err);
+          showFatalError("Не удалось загрузить базу скидок (<code>/data/discounts.json</code>). Проверьте работу сервера <code>map_server.py</code>.");
+        }
+      });
+    })();
+  </script>
+</body>
+</html>
